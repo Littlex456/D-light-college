@@ -1,0 +1,6 @@
+{
+  "name": "Westbridge Academy",
+  "description": "Official public website and full-stack school management foundation for Westbridge Academy in Lagos, Nigeria — Inspiring Minds, Shaping Futures.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

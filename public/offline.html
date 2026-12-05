@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F213E" />
+    <title>Offline | D'Light College</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: #FAF7F0;
+        color: #0F213E;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+      }
+      .card {
+        width: 100%;
+        max-width: 480px;
+        background: #FFFFFF;
+        border: 1px solid #E4DFD5;
+        border-radius: 12px;
+        padding: 32px 28px;
+        box-shadow: 0 12px 32px -12px rgba(15, 33, 62, 0.12);
+        text-align: center;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: #FEF3C7;
+        color: #92400E;
+        border: 1px solid #FDE68A;
+        border-radius: 9999px;
+        padding: 6px 14px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 18px;
+      }
+      .crest {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 14px;
+        display: block;
+      }
+      h1 {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 26px;
+        line-height: 1.25;
+        margin: 0 0 10px;
+        color: #0F213E;
+      }
+      p {
+        margin: 0 0 16px;
+        font-size: 14px;
+        line-height: 1.65;
+        color: #475569;
+      }
+      .info-box {
+        background: #FAF7F0;
+        border: 1px solid #E4DFD5;
+        border-radius: 8px;
+        padding: 14px 16px;
+        text-align: left;
+        font-size: 13px;
+        color: #334155;
+        line-height: 1.55;
+        margin-bottom: 22px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .btn-primary {
+        background: #0F213E;
+        color: #FAF7F0;
+      }
+      .btn-secondary {
+        background: #FFFFFF;
+        color: #0F213E;
+        border-color: #CBD5E1;
+      }
+      .motto {
+        margin-top: 20px;
+        font-size: 12px;
+        color: #8A651D;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <svg class="crest" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path
+          d="M5 5.5C5 4.67 5.67 4 6.5 4H25.5C26.33 4 27 4.67 27 5.5V16.5C27 22.8 21.8 26.8 16 28.5C10.2 26.8 5 22.8 5 16.5V5.5Z"
+          stroke="#0F213E"
+          stroke-width="2"
+        />
+        <path d="M16 9V22" stroke="#B58D3D" stroke-width="2" stroke-linecap="round" />
+        <path d="M10.5 13.5H21.5" stroke="#B58D3D" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <div class="badge">You are currently offline</div>
+      <h1>Internet Connection Required</h1>
+      <p>
+        D'Light College cannot reach the school server right now. Check your mobile data or Wi-Fi
+        connection and try again.
+      </p>
+      <div class="info-box">
+        <strong>What requires a connection:</strong> Portal login, student results, attendance
+        check-ins, fee payments, assignment uploads, admissions applications, and enquiry forms are
+        never stored offline or queued silently for security.
+      </div>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" onclick="window.location.reload()">
+          Retry Connection
+        </button>
+        <a href="/" class="btn btn-secondary">Open Cached Home</a>
+      </div>
+      <div class="motto">D'Light College · Inspiring Minds, Shaping Futures</div>
+    </main>
+  </body>
+</html>
