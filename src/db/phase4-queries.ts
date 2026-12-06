@@ -129,7 +129,13 @@ async function writePhase4AuditLog(
   action: string,
   targetType: string,
   targetId: string | null,
-  details: string
+  details: string,
+  options?: {
+    previousValues?: unknown;
+    updatedValues?: unknown;
+    status?: 'success' | 'failure';
+    failureReason?: string | null;
+  }
 ) {
   await tx.insert(auditLogs).values({
     actorUserId,
@@ -138,6 +144,12 @@ async function writePhase4AuditLog(
     targetType,
     targetId,
     details,
+    previousValuesJson:
+      options?.previousValues !== undefined ? JSON.stringify(options.previousValues) : null,
+    updatedValuesJson:
+      options?.updatedValues !== undefined ? JSON.stringify(options.updatedValues) : null,
+    status: options?.status ?? 'success',
+    failureReason: options?.failureReason ?? null,
   });
 }
 
@@ -953,7 +965,21 @@ export async function recordManualPaymentByPrincipal(
       'FEE_PAYMENT_RECORDED',
       'payment_transaction',
       receiptNumber,
-      `Recorded ₦${data.amount.toLocaleString('en-NG')} (${data.paymentMethod}) on fee #${existing.id} for ${student?.studentCode ?? existing.studentId} (Status: ${nextStatus}).`
+      `Recorded ₦${data.amount.toLocaleString('en-NG')} (${data.paymentMethod}) on fee #${existing.id} for ${student?.studentCode ?? existing.studentId} (Status: ${nextStatus}).`,
+      {
+        previousValues: {
+          feeId: existing.id,
+          amountPaid: existing.amountPaid,
+          status: existing.status,
+        },
+        updatedValues: {
+          receiptNumber,
+          paymentAmount: data.amount,
+          paymentMethod: data.paymentMethod,
+          amountPaid: nextPaid,
+          status: nextStatus,
+        },
+      }
     );
 
     return {
@@ -1131,7 +1157,21 @@ export async function reversePaymentTransactionByPrincipal(
       'FEE_PAYMENT_REVERSED',
       'payment_transaction',
       original.receiptNumber,
-      `Reversed ${original.receiptNumber} (₦${effectiveAmount.toLocaleString('en-NG')}) via voucher ${reversalReceipt} for ${student?.studentCode ?? original.studentId}. Reason: ${reason}`
+      `Reversed ${original.receiptNumber} (₦${effectiveAmount.toLocaleString('en-NG')}) via voucher ${reversalReceipt} for ${student?.studentCode ?? original.studentId}. Reason: ${reason}`,
+      {
+        previousValues: {
+          transactionStatus: original.status,
+          feeAmountPaid: existingFee.amountPaid,
+          feeStatus: existingFee.status,
+        },
+        updatedValues: {
+          transactionStatus: 'reversed',
+          reversalVoucher: reversalReceipt,
+          reversedAmount: effectiveAmount,
+          feeAmountPaid: nextPaid,
+          feeStatus: nextStatus,
+        },
+      }
     );
 
     return {
@@ -1316,7 +1356,21 @@ export async function adjustPaymentTransactionByPrincipal(
       'FEE_PAYMENT_ADJUSTED',
       'payment_transaction',
       original.receiptNumber,
-      `Adjusted ${original.receiptNumber} from ₦${currentEffective.toLocaleString('en-NG')} to ₦${data.newAmount.toLocaleString('en-NG')} (delta ${delta >= 0 ? '+' : ''}₦${delta.toLocaleString('en-NG')}, voucher ${adjReceipt}) for ${student?.studentCode ?? original.studentId}. Reason: ${reason}`
+      `Adjusted ${original.receiptNumber} from ₦${currentEffective.toLocaleString('en-NG')} to ₦${data.newAmount.toLocaleString('en-NG')} (delta ${delta >= 0 ? '+' : ''}₦${delta.toLocaleString('en-NG')}, voucher ${adjReceipt}) for ${student?.studentCode ?? original.studentId}. Reason: ${reason}`,
+      {
+        previousValues: {
+          effectiveAmount: currentEffective,
+          feeAmountPaid: existingFee.amountPaid,
+          feeStatus: existingFee.status,
+        },
+        updatedValues: {
+          effectiveAmount: data.newAmount,
+          delta,
+          voucher: adjReceipt,
+          feeAmountPaid: nextPaid,
+          feeStatus: nextStatus,
+        },
+      }
     );
 
     return {
@@ -2141,7 +2195,7 @@ export async function downloadDocumentForPortal(actor: PortalDbUser, docId: numb
 
     const aud = resolveDocumentAudience(doc.category, doc.audience);
 
-    if (actor.role !== 'principal') {
+    if (actor.role !== 'principal' && actor.role !== 'director') {
       if (!doc.isPublished) {
         throw new PortalHttpError(403, 'Forbidden: This document is not currently published.');
       }

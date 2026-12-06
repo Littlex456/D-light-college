@@ -100,7 +100,10 @@ export function verifyPortalToken(token: string): PortalTokenPayload | null {
       typeof parsed.tv !== 'number' ||
       typeof parsed.exp !== 'number' ||
       parsed.exp <= now ||
-      (parsed.role !== 'principal' && parsed.role !== 'teacher' && parsed.role !== 'student')
+      (parsed.role !== 'director' &&
+        parsed.role !== 'principal' &&
+        parsed.role !== 'teacher' &&
+        parsed.role !== 'student')
     ) {
       return null;
     }

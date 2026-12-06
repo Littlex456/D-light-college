@@ -332,7 +332,7 @@ export async function migrateAllTimetableSheetsToDaysAsRows(txOrDb: DbTx | typeo
   return migratedCount;
 }
 
-async function hydrateSheetDto(
+export async function hydrateSheetDto(
   tx: DbTx,
   sheetRow: typeof timetableSheets.$inferSelect
 ): Promise<TimetableSheetDTO> {

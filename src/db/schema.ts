@@ -19,7 +19,7 @@ export const users = pgTable(
     email: text('email'),
     portalId: text('portal_id').unique(),
     displayName: text('display_name'),
-    role: text('role').notNull().default('student'), // strictly: 'principal' | 'teacher' | 'student'
+    role: text('role').notNull().default('student'), // strictly: 'director' | 'principal' | 'teacher' | 'student'
     passwordHash: text('password_hash'),
     mustChangePassword: boolean('must_change_password').notNull().default(false),
     tokenVersion: integer('token_version').notNull().default(1),
@@ -59,11 +59,17 @@ export const auditLogs = pgTable(
     targetType: text('target_type').notNull(),
     targetId: text('target_id'),
     details: text('details').notNull(),
+    previousValuesJson: text('previous_values_json'),
+    updatedValuesJson: text('updated_values_json'),
+    status: text('status').notNull().default('success'),
+    failureReason: text('failure_reason'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
     index('audit_logs_actor_idx').on(table.actorUserId),
     index('audit_logs_created_idx').on(table.createdAt),
+    index('audit_logs_target_type_idx').on(table.targetType),
+    index('audit_logs_action_idx').on(table.action),
   ]
 );
 

@@ -33,7 +33,8 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function NotificationBell() {
-  const { apiFetch, token } = useAuth();
+  const { apiFetch, token, user } = useAuth();
+  const isDirectorReadOnly = user?.role === 'director';
   const [open, setOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'inbox' | 'push'>('inbox');
   const [items, setItems] = useState<PortalNotificationItem[]>([]);
@@ -100,7 +101,7 @@ export function NotificationBell() {
 
   async function handleSelect(item: PortalNotificationItem) {
     setSelected(item);
-    if (!item.isRead) {
+    if (!item.isRead && !isDirectorReadOnly) {
       try {
         await apiFetch(`/api/portal/notifications/${item.id}/read`, { method: 'POST' });
         setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
@@ -112,6 +113,7 @@ export function NotificationBell() {
   }
 
   async function handleMarkAllRead() {
+    if (isDirectorReadOnly) return;
     await runWithLock('mark_all_read', async () => {
       try {
         await apiFetch('/api/portal/notifications/read-all', { method: 'POST' });
@@ -253,7 +255,7 @@ export function NotificationBell() {
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              {viewMode === 'inbox' && unreadCount > 0 && (
+              {viewMode === 'inbox' && unreadCount > 0 && !isDirectorReadOnly && (
                 <button
                   type="button"
                   disabled={isBusy('mark_all_read')}
@@ -268,20 +270,22 @@ export function NotificationBell() {
                   <span>{isBusy('mark_all_read') ? 'Saving...' : 'Mark all read'}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  const nextMode = viewMode === 'inbox' ? 'push' : 'inbox';
-                  setViewMode(nextMode);
-                  setSelected(null);
-                  if (nextMode === 'push') void loadPushConfig();
-                }}
-                aria-label={viewMode === 'inbox' ? 'Push notification settings' : 'Back to notifications'}
-                className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[#FAF7F0] cursor-pointer"
-              >
-                <Settings className="w-3 h-3" />
-                <span>{viewMode === 'inbox' ? 'Alerts' : 'Inbox'}</span>
-              </button>
+              {!isDirectorReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode = viewMode === 'inbox' ? 'push' : 'inbox';
+                    setViewMode(nextMode);
+                    setSelected(null);
+                    if (nextMode === 'push') void loadPushConfig();
+                  }}
+                  aria-label={viewMode === 'inbox' ? 'Push notification settings' : 'Back to notifications'}
+                  className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[#FAF7F0] cursor-pointer"
+                >
+                  <Settings className="w-3 h-3" />
+                  <span>{viewMode === 'inbox' ? 'Alerts' : 'Inbox'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setOpen(false)}

@@ -149,11 +149,28 @@ import {
   buildTeacherTimetableXlsxBuffer,
   parseTimetableXlsxBuffer,
 } from '../lib/timetable-xlsx.ts';
-import {
-  formatClassLabel,
-} from '../lib/academic-helpers.ts';
+import { formatClassLabel } from '../lib/academic-helpers.ts';
 import { createDefaultTimetableTemplate } from '../lib/timetable-types.ts';
 import { AnnouncementPriority, GalleryCategory } from '../types/school.ts';
+import {
+  getAcademicsForDirector,
+  getAssignmentSubmissionsForDirector,
+  getAssignmentsOversightForDirector,
+  getAttendanceOversightForDirector,
+  getClassRosterForDirector,
+  getContentAndSettingsForDirector,
+  getDirectorOverview,
+  getFinancialDashboardForDirector,
+  getReportsAnalyticsForDirector,
+  getResultsOversightForDirector,
+  getStudentDetailForDirector,
+  getTeacherDetailForDirector,
+  getTimetableVersionForDirector,
+  getTimetableWorkspaceForDirector,
+  listAuditLogsForDirector,
+  listStudentsForDirector,
+  listTeachersForDirector,
+} from '../db/director-queries.ts';
 
 const ALLOWED_GALLERY_CATEGORIES: Exclude<GalleryCategory, 'All'>[] = [
   'Campus',
@@ -2129,6 +2146,9 @@ export function createPortalRouter(): Router {
   });
 
   router.post('/portal/notifications/read-all', ...portalGuard, async (req: AuthRequest, res: Response) => {
+    if (req.dbUser!.role === 'director') {
+      return res.status(403).json({ error: 'Forbidden: Director oversight account is strictly read-only.' });
+    }
     try {
       const result = await markAllNotificationsReadForUser(req.dbUser!);
       return res.json(result);
@@ -2138,6 +2158,9 @@ export function createPortalRouter(): Router {
   });
 
   router.post('/portal/notifications/:id/read', ...portalGuard, async (req: AuthRequest, res: Response) => {
+    if (req.dbUser!.role === 'director') {
+      return res.status(403).json({ error: 'Forbidden: Director oversight account is strictly read-only.' });
+    }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid notification ID.' });
     try {
@@ -2158,6 +2181,9 @@ export function createPortalRouter(): Router {
   });
 
   router.post('/portal/push/subscribe', ...portalGuard, async (req: AuthRequest, res: Response) => {
+    if (req.dbUser!.role === 'director') {
+      return res.status(403).json({ error: 'Forbidden: Director oversight account is strictly read-only.' });
+    }
     try {
       const result = await upsertPushSubscriptionForUser(req.dbUser!, {
         endpoint: req.body?.endpoint,
@@ -2172,6 +2198,9 @@ export function createPortalRouter(): Router {
   });
 
   router.put('/portal/push/preferences', ...portalGuard, async (req: AuthRequest, res: Response) => {
+    if (req.dbUser!.role === 'director') {
+      return res.status(403).json({ error: 'Forbidden: Director oversight account is strictly read-only.' });
+    }
     try {
       const result = await updatePushPreferencesForUser(req.dbUser!, req.body?.categories);
       return res.json(result);
@@ -2181,6 +2210,9 @@ export function createPortalRouter(): Router {
   });
 
   router.delete('/portal/push/subscribe', ...portalGuard, async (req: AuthRequest, res: Response) => {
+    if (req.dbUser!.role === 'director') {
+      return res.status(403).json({ error: 'Forbidden: Director oversight account is strictly read-only.' });
+    }
     const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : undefined;
     try {
       const result = await deletePushSubscriptionForUser(req.dbUser!, endpoint);
@@ -2759,6 +2791,253 @@ export function createPortalRouter(): Router {
       return res.send(buffer);
     } catch (error) {
       return handlePortalError(res, error, 'Unable to export class timetable.');
+    }
+  });
+
+  // ============================================================================
+  // DIRECTOR READ-ONLY OVERSIGHT ROUTES
+  // ============================================================================
+  const directorGuard = [requirePortalAuth, requirePasswordChanged, requireRole('director')];
+
+  router.use('/director', ...directorGuard, (req: AuthRequest, res: Response, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return res.status(403).json({
+        error: 'Forbidden: Director oversight endpoints are strictly read-only.',
+      });
+    }
+    return next();
+  });
+
+  router.get('/director/overview', async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await getDirectorOverview(req.dbUser!);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load director executive overview.');
+    }
+  });
+
+  router.get('/director/students', async (req: AuthRequest, res: Response) => {
+    try {
+      const rows = await listStudentsForDirector(req.dbUser!);
+      return res.json({ students: rows });
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load student records.');
+    }
+  });
+
+  router.get('/director/students/:id', async (req: AuthRequest, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid student ID.' });
+    }
+    try {
+      const detail = await getStudentDetailForDirector(req.dbUser!, id);
+      if (!detail) return res.status(404).json({ error: 'Student not found.' });
+      return res.json(detail);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load student 360° profile.');
+    }
+  });
+
+  router.get('/director/teachers', async (req: AuthRequest, res: Response) => {
+    try {
+      const rows = await listTeachersForDirector(req.dbUser!);
+      return res.json({ teachers: rows });
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load teacher records.');
+    }
+  });
+
+  router.get('/director/teachers/:id', async (req: AuthRequest, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid teacher ID.' });
+    }
+    try {
+      const detail = await getTeacherDetailForDirector(req.dbUser!, id);
+      if (!detail) return res.status(404).json({ error: 'Teacher not found.' });
+      return res.json(detail);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load teacher 360° profile.');
+    }
+  });
+
+  router.get('/director/academics', async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await getAcademicsForDirector(req.dbUser!);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load academic structure.');
+    }
+  });
+
+  router.get('/director/classes/:id/students', async (req: AuthRequest, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid class ID.' });
+    }
+    try {
+      const data = await getClassRosterForDirector(req.dbUser!, id);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load class roster.');
+    }
+  });
+
+  router.get('/director/attendance', async (req: AuthRequest, res: Response) => {
+    const month = cleanString(req.query.month, 16) || undefined;
+    try {
+      const data = await getAttendanceOversightForDirector(req.dbUser!, month);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load attendance oversight data.');
+    }
+  });
+
+  router.get('/director/results', async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await getResultsOversightForDirector(req.dbUser!);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load results and promotion oversight data.');
+    }
+  });
+
+  router.get('/director/assignments', async (req: AuthRequest, res: Response) => {
+    try {
+      const rows = await getAssignmentsOversightForDirector(req.dbUser!);
+      return res.json({ assignments: rows });
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load assignments oversight.');
+    }
+  });
+
+  router.get('/director/assignments/:assignmentId/submissions', async (req: AuthRequest, res: Response) => {
+    const assignmentId = Number(req.params.assignmentId);
+    if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+      return res.status(400).json({ error: 'Invalid assignment ID.' });
+    }
+    try {
+      const data = await getAssignmentSubmissionsForDirector(req.dbUser!, assignmentId);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load assignment submissions.');
+    }
+  });
+
+  router.get('/director/timetables', async (req: AuthRequest, res: Response) => {
+    const rawClassId = req.query.classId ? Number(req.query.classId) : undefined;
+    const classId = rawClassId && Number.isInteger(rawClassId) && rawClassId > 0 ? rawClassId : undefined;
+    try {
+      const data = await getTimetableWorkspaceForDirector(req.dbUser!, classId);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load timetable oversight workspace.');
+    }
+  });
+
+  router.get('/director/timetables/versions/:sheetId', async (req: AuthRequest, res: Response) => {
+    const sheetId = Number(req.params.sheetId);
+    if (!Number.isInteger(sheetId) || sheetId <= 0) {
+      return res.status(400).json({ error: 'Invalid timetable version ID.' });
+    }
+    try {
+      const sheet = await getTimetableVersionForDirector(req.dbUser!, sheetId);
+      if (!sheet) return res.status(404).json({ error: 'Timetable version not found.' });
+      return res.json({ sheet });
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load timetable version.');
+    }
+  });
+
+  router.get('/director/timetables/export.xlsx', async (req: AuthRequest, res: Response) => {
+    const sheetId = req.query.sheetId ? Number(req.query.sheetId) : undefined;
+    const classId = req.query.classId ? Number(req.query.classId) : undefined;
+    try {
+      let targetSheet = null;
+      if (sheetId && Number.isInteger(sheetId) && sheetId > 0) {
+        targetSheet = await getTimetableVersionForDirector(req.dbUser!, sheetId);
+      } else {
+        const workspace = await getTimetableWorkspaceForDirector(
+          req.dbUser!,
+          classId && Number.isInteger(classId) && classId > 0 ? classId : undefined
+        );
+        targetSheet = workspace.publishedSheet ?? workspace.draftSheet ?? null;
+      }
+
+      if (!targetSheet) {
+        return res.status(404).json({ error: 'No saved timetable found for export.' });
+      }
+
+      const buffer = await buildClassTimetableXlsxBuffer(targetSheet);
+      const classSlug = formatClassLabel(targetSheet.className, targetSheet.arm)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-');
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="dlight-${classSlug}-timetable-v${targetSheet.versionNumber}.xlsx"`
+      );
+      return res.send(buffer);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to export Excel timetable.');
+    }
+  });
+
+  router.get('/director/finance', async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await getFinancialDashboardForDirector(req.dbUser!);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load financial oversight ledger.');
+    }
+  });
+
+  router.get('/director/content-settings', async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await getContentAndSettingsForDirector(req.dbUser!);
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load content and school settings.');
+    }
+  });
+
+  router.get('/director/reports', async (req: AuthRequest, res: Response) => {
+    const sessionId = req.query.sessionId ? Number(req.query.sessionId) : undefined;
+    const termId = req.query.termId ? Number(req.query.termId) : undefined;
+    const classId = req.query.classId ? Number(req.query.classId) : undefined;
+    try {
+      const data = await getReportsAnalyticsForDirector(req.dbUser!, {
+        sessionId: sessionId && Number.isInteger(sessionId) && sessionId > 0 ? sessionId : undefined,
+        termId: termId && Number.isInteger(termId) && termId > 0 ? termId : undefined,
+        classId: classId && Number.isInteger(classId) && classId > 0 ? classId : undefined,
+      });
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load analytics reports.');
+    }
+  });
+
+  router.get('/director/audit-logs', async (req: AuthRequest, res: Response) => {
+    try {
+      const data = await listAuditLogsForDirector(req.dbUser!, {
+        search: cleanString(req.query.search, 120) || undefined,
+        actorRole: cleanString(req.query.actorRole, 40) || undefined,
+        targetType: cleanString(req.query.targetType, 60) || undefined,
+        action: cleanString(req.query.action, 80) || undefined,
+        status: cleanString(req.query.status, 24) || undefined,
+        dateFrom: cleanString(req.query.dateFrom, 20) || undefined,
+        dateTo: cleanString(req.query.dateTo, 20) || undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+        offset: req.query.offset ? Number(req.query.offset) : undefined,
+      });
+      return res.json(data);
+    } catch (error) {
+      return handlePortalError(res, error, 'Unable to load audit logs.');
     }
   });
 

@@ -207,6 +207,39 @@ async function seedInitialPublicContent(): Promise<void> {
           .onConflictDoNothing();
       }
 
+      // Provision initial Director oversight account cleanly (no hardcoded password)
+      const existingDirector = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.role, 'director'))
+        .limit(1);
+
+      if (existingDirector.length === 0) {
+        const envDirectorPassword = process.env.DIRECTOR_INITIAL_PASSWORD;
+        const passwordHash =
+          envDirectorPassword && envDirectorPassword.length >= 8
+            ? await hashPassword(envDirectorPassword)
+            : null;
+        const directorEmail = (
+          process.env.DIRECTOR_INITIAL_EMAIL || 'director@dlightcollege.edu.ng'
+        )
+          .trim()
+          .toLowerCase();
+        await tx
+          .insert(users)
+          .values({
+            uid: 'director-sulaimon-adio',
+            email: directorEmail,
+            portalId: 'DR-DIRECTOR',
+            displayName: 'Mr. Sulaimon Adio',
+            role: 'director',
+            passwordHash,
+            mustChangePassword: false,
+            isActive: true,
+          })
+          .onConflictDoNothing();
+      }
+
       // Seed starter Academic Session & Terms
       const existingSession = await tx
         .select({ id: academicSessions.id })

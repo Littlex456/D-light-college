@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { DirectorDashboard } from './DirectorDashboard';
 import { PrincipalDashboard } from './PrincipalDashboard';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
@@ -13,6 +14,10 @@ export function PortalRouterPage() {
 
   if (user.mustChangePassword) {
     return <Navigate to="/change-password" replace />;
+  }
+
+  if (user.role === 'director') {
+    return <DirectorDashboard />;
   }
 
   if (user.role === 'principal') {

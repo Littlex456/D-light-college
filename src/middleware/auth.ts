@@ -28,7 +28,7 @@ export interface AuthRequest extends Request {
 }
 
 function normalizeUserRole(role: string): UserRole | null {
-  if (role === 'principal' || role === 'teacher' || role === 'student') {
+  if (role === 'director' || role === 'principal' || role === 'teacher' || role === 'student') {
     return role;
   }
   return null;
@@ -194,6 +194,28 @@ export const requirePrincipal = (
   if (req.dbUser.role !== 'principal') {
     return res.status(403).json({
       error: 'Forbidden: Only the Principal is authorized for this action.',
+    });
+  }
+  return next();
+};
+
+export const requireDirector = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  if (!req.dbUser) {
+    return res.status(401).json({ error: 'Unauthorized.' });
+  }
+  if (req.dbUser.mustChangePassword) {
+    return res.status(403).json({
+      code: 'PASSWORD_CHANGE_REQUIRED',
+      error: 'You must change your temporary password before accessing the school portal.',
+    });
+  }
+  if (req.dbUser.role !== 'director') {
+    return res.status(403).json({
+      error: 'Forbidden: Only the Director is authorized for this oversight view.',
     });
   }
   return next();

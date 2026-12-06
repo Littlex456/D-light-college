@@ -64,7 +64,13 @@ async function audit(
   action: string,
   targetType: string,
   targetId: string | null,
-  details: string
+  details: string,
+  options?: {
+    previousValues?: unknown;
+    updatedValues?: unknown;
+    status?: 'success' | 'failure';
+    failureReason?: string | null;
+  }
 ) {
   await tx.insert(auditLogs).values({
     actorUserId,
@@ -73,6 +79,12 @@ async function audit(
     targetType,
     targetId,
     details,
+    previousValuesJson:
+      options?.previousValues !== undefined ? JSON.stringify(options.previousValues) : null,
+    updatedValuesJson:
+      options?.updatedValues !== undefined ? JSON.stringify(options.updatedValues) : null,
+    status: options?.status ?? 'success',
+    failureReason: options?.failureReason ?? null,
   });
 }
 
@@ -3463,19 +3475,25 @@ export async function getNotificationsForUser(actor: PortalDbUser) {
     }
 
     const rawRows =
-      actor.role === 'principal'
+      actor.role === 'director'
         ? await tx
             .select()
             .from(notifications)
-            .where(
-              or(
-                eq(notifications.recipientUserId, actor.id),
-                eq(notifications.recipientRole, 'principal'),
-                eq(notifications.recipientRole, 'all')
-              )
-            )
             .orderBy(desc(notifications.createdAt))
-            .limit(40)
+            .limit(50)
+        : actor.role === 'principal'
+          ? await tx
+              .select()
+              .from(notifications)
+              .where(
+                or(
+                  eq(notifications.recipientUserId, actor.id),
+                  eq(notifications.recipientRole, 'principal'),
+                  eq(notifications.recipientRole, 'all')
+                )
+              )
+              .orderBy(desc(notifications.createdAt))
+              .limit(40)
         : actor.role === 'teacher'
           ? await tx
               .select()
@@ -3537,6 +3555,9 @@ export async function getNotificationsForUser(actor: PortalDbUser) {
 }
 
 export async function markNotificationReadForUser(actor: PortalDbUser, notificationId: number) {
+  if (actor.role === 'director') {
+    throw new PortalHttpError(403, 'Forbidden: Director oversight portal is strictly read-only.');
+  }
   return withRlsContext(actor.id, actor.role, async (tx) => {
     await tx
       .insert(notificationReads)
@@ -3564,6 +3585,9 @@ export async function markNotificationReadForUser(actor: PortalDbUser, notificat
 }
 
 export async function markAllNotificationsReadForUser(actor: PortalDbUser) {
+  if (actor.role === 'director') {
+    throw new PortalHttpError(403, 'Forbidden: Director oversight portal is strictly read-only.');
+  }
   const { items } = await getNotificationsForUser(actor);
   const unreadIds = items.filter((i) => !i.isRead).map((i) => i.id);
   if (unreadIds.length === 0) return { markedCount: 0 };

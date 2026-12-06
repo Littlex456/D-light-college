@@ -4,7 +4,7 @@ import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { ActionButton, StatusBanner, useAsyncLock } from '../components/PortalUi';
 import { useAuth } from '../context/AuthContext';
 
-type LoginTab = 'staff_student' | 'principal';
+type LoginTab = 'staff_student' | 'principal' | 'director';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -14,6 +14,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [principalIdentifier, setPrincipalIdentifier] = useState('PR-PRINCIPAL');
   const [principalPassword, setPrincipalPassword] = useState('');
+  const [directorIdentifier, setDirectorIdentifier] = useState('DR-DIRECTOR');
+  const [directorPassword, setDirectorPassword] = useState('');
   const { isBusy, runWithLock } = useAsyncLock();
   const submitting = isBusy();
   const [errorMessage, setErrorMessage] = useState('');
@@ -70,6 +72,23 @@ export function LoginPage() {
     });
   }
 
+  async function handleDirectorCredentials(e: FormEvent) {
+    e.preventDefault();
+    setErrorMessage('');
+    await runWithLock('director_creds', async () => {
+      try {
+        const signedIn = await loginWithCredentials(directorIdentifier.trim(), directorPassword);
+        if (signedIn.mustChangePassword) {
+          navigate('/change-password', { replace: true });
+        } else {
+          navigate('/portal', { replace: true });
+        }
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : 'Director sign-in failed.');
+      }
+    });
+  }
+
   return (
     <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
@@ -115,7 +134,7 @@ export function LoginPage() {
 
         {/* Right Login Form Card */}
         <div className="lg:col-span-7 bg-white border border-[#E4DFD5] rounded-lg p-6 sm:p-8 shadow-xs space-y-6">
-          <div className="grid grid-cols-2 border border-[#E4DFD5] rounded-md p-1 bg-[#FAF7F0]">
+          <div className="grid grid-cols-3 border border-[#E4DFD5] rounded-md p-1 bg-[#FAF7F0]">
             <button
               type="button"
               disabled={submitting}
@@ -123,7 +142,7 @@ export function LoginPage() {
                 setTab('staff_student');
                 setErrorMessage('');
               }}
-              className={`min-h-[42px] py-2 px-3 text-sm font-semibold rounded-sm transition-colors cursor-pointer disabled:opacity-60 ${
+              className={`min-h-[42px] py-2 px-2 text-xs sm:text-sm font-semibold rounded-sm transition-colors cursor-pointer disabled:opacity-60 ${
                 tab === 'staff_student'
                   ? 'bg-[#0F213E] text-[#FAF7F0]'
                   : 'text-[#475569] hover:text-[#0F213E]'
@@ -138,13 +157,28 @@ export function LoginPage() {
                 setTab('principal');
                 setErrorMessage('');
               }}
-              className={`min-h-[42px] py-2 px-3 text-sm font-semibold rounded-sm transition-colors cursor-pointer disabled:opacity-60 ${
+              className={`min-h-[42px] py-2 px-2 text-xs sm:text-sm font-semibold rounded-sm transition-colors cursor-pointer disabled:opacity-60 ${
                 tab === 'principal'
                   ? 'bg-[#0F213E] text-[#FAF7F0]'
                   : 'text-[#475569] hover:text-[#0F213E]'
               }`}
             >
               Principal Office
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => {
+                setTab('director');
+                setErrorMessage('');
+              }}
+              className={`min-h-[42px] py-2 px-2 text-xs sm:text-sm font-semibold rounded-sm transition-colors cursor-pointer disabled:opacity-60 ${
+                tab === 'director'
+                  ? 'bg-[#0F213E] text-[#FAF7F0]'
+                  : 'text-[#475569] hover:text-[#0F213E]'
+              }`}
+            >
+              Director Office
             </button>
           </div>
 
@@ -202,7 +236,7 @@ export function LoginPage() {
                 Sign In to Portal
               </ActionButton>
             </form>
-          ) : (
+          ) : tab === 'principal' ? (
             <div className="space-y-6">
               <div className="space-y-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
@@ -268,6 +302,62 @@ export function LoginPage() {
                   className="w-full bg-[#FAF7F0] hover:bg-[#EFEAE0]"
                 >
                   Sign In with Principal Password
+                </ActionButton>
+              </form>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="bg-[#FAF7F0] border border-[#E4DFD5] rounded-md p-3.5 text-xs text-[#475569] leading-relaxed">
+                <p className="font-semibold text-[#0F213E] mb-0.5">
+                  Executive Read-Only Oversight Portal
+                </p>
+                <p>
+                  The Director account inspects academic, attendance, financial, and audit records
+                  across D&apos;Light College without altering operational school data.
+                </p>
+              </div>
+
+              <form onSubmit={handleDirectorCredentials} className="space-y-4">
+                <div>
+                  <label htmlFor="directorId" className="block text-sm font-medium text-[#0F213E] mb-1.5">
+                    Director ID or Email
+                  </label>
+                  <input
+                    id="directorId"
+                    type="text"
+                    required
+                    value={directorIdentifier}
+                    onChange={(e) => setDirectorIdentifier(e.target.value)}
+                    placeholder="e.g. DR-DIRECTOR"
+                    autoComplete="username"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#FAF7F0] border border-[#CBD5E1] rounded-md focus:outline-none focus:border-[#0F213E]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="directorPassword" className="block text-sm font-medium text-[#0F213E] mb-1.5">
+                    Director Password
+                  </label>
+                  <input
+                    id="directorPassword"
+                    type="password"
+                    required
+                    value={directorPassword}
+                    onChange={(e) => setDirectorPassword(e.target.value)}
+                    placeholder="Enter Director portal password"
+                    autoComplete="current-password"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F0] border border-[#CBD5E1] rounded-md focus:outline-none focus:border-[#0F213E]"
+                  />
+                </div>
+                <ActionButton
+                  type="submit"
+                  variant="primary"
+                  loading={isBusy('director_creds')}
+                  disabled={submitting}
+                  loadingLabel="Signing in..."
+                  icon={<Lock className="w-4 h-4" />}
+                  className="w-full"
+                >
+                  Sign In to Director Oversight
                 </ActionButton>
               </form>
             </div>

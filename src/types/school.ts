@@ -1,4 +1,4 @@
-export type UserRole = 'principal' | 'teacher' | 'student';
+export type UserRole = 'director' | 'principal' | 'teacher' | 'student';
 
 export type AcademicSection = 'Junior Secondary' | 'Senior Secondary';
 

@@ -168,7 +168,10 @@ export async function authenticatePortalCredentials(
 
   const userRow = matchedUsers[0];
   const validRole =
-    userRow?.role === 'principal' || userRow?.role === 'teacher' || userRow?.role === 'student'
+    userRow?.role === 'director' ||
+    userRow?.role === 'principal' ||
+    userRow?.role === 'teacher' ||
+    userRow?.role === 'student'
       ? (userRow.role as UserRole)
       : null;
 
@@ -178,14 +181,59 @@ export async function authenticatePortalCredentials(
       : false;
 
   if (!passwordValid || !userRow || !validRole) {
+    const failureReason = !userRow
+      ? 'Unknown Portal ID or email.'
+      : !userRow.isActive
+        ? 'Account is inactive.'
+        : !userRow.passwordHash
+          ? 'No password configured for account.'
+          : 'Invalid password provided.';
     await Promise.all([
       recordFailedAttempt(lockKey, ipAddress, MAX_FAILED_IP_ATTEMPTS),
       recordFailedAttempt(lockKey, '*', MAX_FAILED_GLOBAL_ATTEMPTS),
     ]);
+    try {
+      await withRlsContext(null, 'system_auth', async (tx) => {
+        await writeAuditLog(
+          tx,
+          null,
+          validRole ?? 'anonymous',
+          'PORTAL_LOGIN_FAILED',
+          'auth',
+          userRow?.portalId ?? lockKey.slice(0, 60),
+          `Failed portal login attempt for identifier "${lockKey.slice(0, 60)}".`,
+          {
+            status: 'failure',
+            failureReason,
+          }
+        );
+      });
+    } catch {
+      // ignore audit errors during failed login
+    }
     throw new PortalHttpError(401, 'Invalid Portal ID/email or password.');
   }
 
   await clearLoginAttempts(lockKey, ipAddress);
+
+  try {
+    await withRlsContext(userRow.id, validRole, async (tx) => {
+      await writeAuditLog(
+        tx,
+        userRow.id,
+        validRole,
+        'PORTAL_LOGIN',
+        'auth',
+        userRow.portalId ?? String(userRow.id),
+        `${userRow.portalId ?? userRow.displayName ?? userRow.email} signed in (${validRole}).`,
+        {
+          status: 'success',
+        }
+      );
+    });
+  } catch {
+    // non-fatal if login audit write fails
+  }
 
   const token = signPortalToken({
     sub: userRow.id,
@@ -297,7 +345,12 @@ export async function changePortalPassword(
       'PASSWORD_CHANGED',
       'user',
       String(actor.id),
-      `${actor.portalId ?? actor.email ?? 'User'} updated their portal password.`
+      `${actor.portalId ?? actor.email ?? 'User'} updated their portal password.`,
+      {
+        previousValues: { mustChangePassword: userRow.mustChangePassword },
+        updatedValues: { mustChangePassword: false },
+        status: 'success',
+      }
     );
   });
 
@@ -333,12 +386,18 @@ export async function logoutPortalUser(actor: PortalDbUser) {
 
 async function writeAuditLog(
   tx: DbTx,
-  actorUserId: number,
+  actorUserId: number | null,
   actorRole: string,
   action: string,
   targetType: string,
   targetId: string | null,
-  details: string
+  details: string,
+  options?: {
+    previousValues?: unknown;
+    updatedValues?: unknown;
+    status?: 'success' | 'failure';
+    failureReason?: string | null;
+  }
 ) {
   await tx.insert(auditLogs).values({
     actorUserId,
@@ -347,6 +406,12 @@ async function writeAuditLog(
     targetType,
     targetId,
     details,
+    previousValuesJson:
+      options?.previousValues !== undefined ? JSON.stringify(options.previousValues) : null,
+    updatedValuesJson:
+      options?.updatedValues !== undefined ? JSON.stringify(options.updatedValues) : null,
+    status: options?.status ?? 'success',
+    failureReason: options?.failureReason ?? null,
   });
 }
 
@@ -754,7 +819,23 @@ export async function updateStudentByPrincipal(
       'STUDENT_UPDATED',
       'student',
       updated.studentCode,
-      `Updated student record ${updated.studentCode}.`
+      `Updated student record ${updated.studentCode}.`,
+      {
+        previousValues: {
+          firstName: existing.firstName,
+          lastName: existing.lastName,
+          classId: existing.classId,
+          guardianPhone: existing.guardianPhone,
+          enrollmentStatus: existing.enrollmentStatus,
+        },
+        updatedValues: {
+          firstName: updated.firstName,
+          lastName: updated.lastName,
+          classId: updated.classId,
+          guardianPhone: updated.guardianPhone,
+          enrollmentStatus: updated.enrollmentStatus,
+        },
+      }
     );
 
     return updated;
@@ -924,7 +1005,25 @@ export async function updateTeacherByPrincipal(
       'TEACHER_UPDATED',
       'teacher',
       updated.teacherCode,
-      `Updated teacher record ${updated.teacherCode}.`
+      `Updated teacher record ${updated.teacherCode}.`,
+      {
+        previousValues: {
+          firstName: existing.firstName,
+          lastName: existing.lastName,
+          phone: existing.phone,
+          email: existing.email,
+          qualification: existing.qualification,
+          employmentStatus: existing.employmentStatus,
+        },
+        updatedValues: {
+          firstName: updated.firstName,
+          lastName: updated.lastName,
+          phone: updated.phone,
+          email: updated.email,
+          qualification: updated.qualification,
+          employmentStatus: updated.employmentStatus,
+        },
+      }
     );
 
     return updated;
@@ -935,7 +1034,7 @@ export async function resetUserTempPasswordByPrincipal(actor: PortalDbUser, targ
   return withRlsContext(actor.id, 'principal', async (tx) => {
     const rows = await tx.select().from(users).where(eq(users.id, targetUserId)).limit(1);
     const target = rows[0];
-    if (!target || target.role === 'principal') {
+    if (!target || target.role === 'principal' || target.role === 'director') {
       throw new PortalHttpError(404, 'Student or teacher account not found.');
     }
 
@@ -959,7 +1058,11 @@ export async function resetUserTempPasswordByPrincipal(actor: PortalDbUser, targ
       'PASSWORD_RESET',
       'user',
       target.portalId ?? String(target.id),
-      `Issued new temporary password for ${target.portalId ?? target.displayName}.`
+      `Issued new temporary password for ${target.portalId ?? target.displayName}.`,
+      {
+        previousValues: { mustChangePassword: target.mustChangePassword },
+        updatedValues: { mustChangePassword: true },
+      }
     );
 
     return {
