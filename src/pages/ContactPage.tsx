@@ -1,5 +1,13 @@
 import React, { useRef, useState } from 'react';
 import {
+  APILoadingStatus,
+  APIProvider,
+  AdvancedMarker,
+  Map as GoogleMap,
+  Pin,
+  useApiLoadingStatus,
+} from '@vis.gl/react-google-maps';
+import {
   AlertCircle,
   CheckCircle2,
   Clock,
@@ -12,6 +20,50 @@ import {
 import { FaqAccordion, FaqEntry } from '../components/FaqAccordion';
 import { useSiteData } from '../context/SiteDataContext';
 import { ContactEnquiryPayload } from '../types/school';
+
+const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+const CAMPUS_COORDINATES = { lat: 7.168, lng: 3.32 };
+
+function CampusMapPreviewInner() {
+  const loadingStatus = useApiLoadingStatus();
+
+  if (loadingStatus === APILoadingStatus.FAILED || loadingStatus === APILoadingStatus.AUTH_FAILURE) {
+    return (
+      <iframe
+        title="D'Light College Soyoye, Abeokuta, Ogun State Location Map"
+        src="https://www.openstreetmap.org/export/embed.html?bbox=3.2950%2C7.1450%2C3.3500%2C7.1900&layer=mapnik&marker=7.1680%2C3.3200"
+        className="w-full h-full border-0"
+        loading="lazy"
+      />
+    );
+  }
+
+  return (
+    <GoogleMap
+      defaultCenter={CAMPUS_COORDINATES}
+      defaultZoom={16}
+      mapId="DEMO_MAP_ID"
+      gestureHandling="cooperative"
+      streetViewControl={false}
+      fullscreenControl={true}
+      mapTypeControl={true}
+      internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+      style={{ width: '100%', height: '100%' }}
+    >
+      <AdvancedMarker
+        position={CAMPUS_COORDINATES}
+        title="D'Light College Campus — Soyoye, Abeokuta, Ogun State"
+      >
+        <Pin
+          background="#0F213E"
+          borderColor="#B58D3D"
+          glyphColor="#FAF7F0"
+          scale={1.2}
+        />
+      </AdvancedMarker>
+    </GoogleMap>
+  );
+}
 
 const CONTACT_FAQS: FaqEntry[] = [
   {
@@ -464,12 +516,18 @@ export function ContactPage() {
 
           <div className="bg-white border border-[#E4DFD5] rounded-lg overflow-hidden">
             <div className="h-[360px] sm:h-[420px] w-full bg-[#E8E2D5] relative">
-              <iframe
-                title="D'Light College Soyoye, Abeokuta, Ogun State Location Map"
-                src="https://www.openstreetmap.org/export/embed.html?bbox=3.2950%2C7.1450%2C3.3500%2C7.1900&layer=mapnik&marker=7.1680%2C3.3200"
-                className="w-full h-full border-0"
-                loading="lazy"
-              />
+              {MAPS_API_KEY ? (
+                <APIProvider apiKey={MAPS_API_KEY} language="en" region="NG">
+                  <CampusMapPreviewInner />
+                </APIProvider>
+              ) : (
+                <iframe
+                  title="D'Light College Soyoye, Abeokuta, Ogun State Location Map"
+                  src="https://www.openstreetmap.org/export/embed.html?bbox=3.2950%2C7.1450%2C3.3500%2C7.1900&layer=mapnik&marker=7.1680%2C3.3200"
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                />
+              )}
             </div>
             <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-sm text-[#475569] border-t border-[#E4DFD5]">
               <span>

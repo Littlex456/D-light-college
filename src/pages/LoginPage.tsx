@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { Lock, ShieldCheck } from 'lucide-react';
 import { ActionButton, StatusBanner, useAsyncLock } from '../components/PortalUi';
 import { useAuth } from '../context/AuthContext';
 
@@ -8,7 +8,7 @@ type LoginTab = 'staff_student' | 'principal' | 'director';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { user, loginWithCredentials, loginPrincipalWithGoogle } = useAuth();
+  const { user, loginWithCredentials } = useAuth();
   const [tab, setTab] = useState<LoginTab>('staff_student');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -46,18 +46,6 @@ export function LoginPage() {
         }
       } catch (error) {
         setErrorMessage(error instanceof Error ? error.message : 'Sign in failed.');
-      }
-    });
-  }
-
-  async function handlePrincipalGoogle() {
-    setErrorMessage('');
-    await runWithLock('principal_google', async () => {
-      try {
-        await loginPrincipalWithGoogle();
-        navigate('/portal', { replace: true });
-      } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : 'Google Principal sign-in failed.');
       }
     });
   }
@@ -252,32 +240,16 @@ export function LoginPage() {
               </ActionButton>
             </form>
           ) : tab === 'principal' ? (
-            <div className="space-y-6">
-              <div className="space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
-                  Verified Google Sign-In
+            <div className="space-y-5">
+              <div className="bg-[#FAF7F0] border border-[#E4DFD5] rounded-md p-3.5 text-xs text-[#475569] leading-relaxed">
+                <p className="font-semibold text-[#0F213E] mb-0.5">
+                  Principal Administration Portal
                 </p>
-                <ActionButton
-                  type="button"
-                  variant="primary"
-                  onClick={handlePrincipalGoogle}
-                  loading={isBusy('principal_google')}
-                  disabled={submitting}
-                  loadingLabel="Verifying Google sign-in..."
-                  icon={<KeyRound className="w-4 h-4 text-[#D6B46B]" />}
-                  className="w-full"
-                >
-                  Sign In as Principal with Google
-                </ActionButton>
-              </div>
-
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-[#E4DFD5]" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-white px-3 text-[#64748B]">Or Principal Credentials</span>
-                </div>
+                <p>
+                  Sign in with your Principal ID (
+                  <span className="font-mono text-[#0F213E]">PR-PRINCIPAL</span>) or official email
+                  and portal password to manage admissions, staff, students, results, and site content.
+                </p>
               </div>
 
               <form onSubmit={handlePrincipalCredentials} className="space-y-4">
@@ -291,7 +263,8 @@ export function LoginPage() {
                     required
                     value={principalIdentifier}
                     onChange={(e) => setPrincipalIdentifier(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F0] border border-[#CBD5E1] rounded-md focus:outline-none focus:border-[#0F213E]"
+                    autoComplete="username"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#FAF7F0] border border-[#CBD5E1] rounded-md focus:outline-none focus:border-[#0F213E]"
                   />
                 </div>
                 <div>
@@ -305,18 +278,20 @@ export function LoginPage() {
                     value={principalPassword}
                     onChange={(e) => setPrincipalPassword(e.target.value)}
                     placeholder="Configured Principal portal password"
+                    autoComplete="current-password"
                     className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F0] border border-[#CBD5E1] rounded-md focus:outline-none focus:border-[#0F213E]"
                   />
                 </div>
                 <ActionButton
                   type="submit"
-                  variant="secondary"
+                  variant="primary"
                   loading={isBusy('principal_creds')}
                   disabled={submitting}
                   loadingLabel="Signing in..."
-                  className="w-full bg-[#FAF7F0] hover:bg-[#EFEAE0]"
+                  icon={<Lock className="w-4 h-4" />}
+                  className="w-full"
                 >
-                  Sign In with Principal Password
+                  Sign In to Principal Office
                 </ActionButton>
               </form>
             </div>
