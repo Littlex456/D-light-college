@@ -1836,6 +1836,7 @@ export async function listResultsOversightByPrincipal(actor: PortalDbUser) {
         grade: assessmentResults.grade,
         remark: assessmentResults.remark,
         teacherRemark: assessmentResults.teacherRemark,
+        principalRemark: assessmentResults.principalRemark,
         status: assessmentResults.status,
         isApproved: assessmentResults.isApproved,
         submittedAt: assessmentResults.submittedAt,
@@ -1856,6 +1857,309 @@ export async function listResultsOversightByPrincipal(actor: PortalDbUser) {
       status: r.status === 'approved' ? 'published' : r.status,
     }));
   });
+}
+
+export async function getStudentTermReportCardByPrincipal(
+  actor: PortalDbUser,
+  studentId: number,
+  termId: number,
+  includeDrafts = true
+) {
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    throw new PortalHttpError(400, 'Invalid student ID.');
+  }
+  if (!Number.isInteger(termId) || termId <= 0) {
+    throw new PortalHttpError(400, 'Invalid academic term ID.');
+  }
+
+  return withRlsContext(actor.id, 'principal', async (tx) => {
+    const [studentRow] = await tx
+      .select()
+      .from(students)
+      .where(eq(students.id, studentId))
+      .limit(1);
+    if (!studentRow) {
+      throw new PortalHttpError(404, 'Student record not found.');
+    }
+
+    const [termRow] = await tx
+      .select({
+        id: academicTerms.id,
+        name: academicTerms.name,
+        sessionName: academicSessions.name,
+      })
+      .from(academicTerms)
+      .innerJoin(academicSessions, eq(academicTerms.sessionId, academicSessions.id))
+      .where(eq(academicTerms.id, termId))
+      .limit(1);
+    if (!termRow) {
+      throw new PortalHttpError(404, 'Academic term not found.');
+    }
+
+    const rawRows = await tx
+      .select({
+        id: assessmentResults.id,
+        classId: assessmentResults.classId,
+        className: schoolClasses.name,
+        arm: schoolClasses.arm,
+        subjectName: sql<string>`COALESCE(${assessmentResults.subjectNameSnapshot}, ${subjects.name})`,
+        subjectCode: subjects.code,
+        caScore: assessmentResults.caScore,
+        examScore: assessmentResults.examScore,
+        componentScoresJson: assessmentResults.componentScoresJson,
+        gradingSnapshotJson: assessmentResults.gradingSnapshotJson,
+        totalScore: assessmentResults.totalScore,
+        grade: assessmentResults.grade,
+        remark: assessmentResults.remark,
+        teacherRemark: assessmentResults.teacherRemark,
+        principalRemark: assessmentResults.principalRemark,
+        teacherName: sql<string | null>`CASE WHEN ${teachers.id} IS NOT NULL THEN ${teachers.firstName} || ' ' || ${teachers.lastName} ELSE NULL END`,
+        status: assessmentResults.status,
+        isApproved: assessmentResults.isApproved,
+      })
+      .from(assessmentResults)
+      .innerJoin(subjects, eq(assessmentResults.subjectId, subjects.id))
+      .innerJoin(schoolClasses, eq(assessmentResults.classId, schoolClasses.id))
+      .leftJoin(teachers, eq(assessmentResults.teacherId, teachers.id))
+      .where(
+        and(
+          eq(assessmentResults.studentId, studentId),
+          eq(assessmentResults.termId, termId)
+        )
+      )
+      .orderBy(asc(subjects.name));
+
+    const normalizedRows = rawRows.map((r) => ({
+      ...r,
+      status: r.status === 'approved' || r.status === 'published' || r.isApproved ? 'published' : 'draft',
+    }));
+
+    const selectedSubjects = includeDrafts
+      ? normalizedRows
+      : normalizedRows.filter((r) => r.status === 'published');
+
+    if (selectedSubjects.length === 0) {
+      throw new PortalHttpError(
+        404,
+        includeDrafts
+          ? 'No assessment results found for this student in the selected term.'
+          : 'No published assessment results found for this student in the selected term.'
+      );
+    }
+
+    const targetClassId = selectedSubjects[0]?.classId ?? studentRow.classId;
+    const classRow = targetClassId
+      ? (
+          await tx
+            .select()
+            .from(schoolClasses)
+            .where(eq(schoolClasses.id, targetClassId))
+            .limit(1)
+        )[0] ?? null
+      : null;
+
+    const classTeacherRow = classRow?.classTeacherId
+      ? (
+          await tx
+            .select({
+              firstName: teachers.firstName,
+              lastName: teachers.lastName,
+            })
+            .from(teachers)
+            .where(eq(teachers.id, classRow.classTeacherId))
+            .limit(1)
+        )[0] ?? null
+      : null;
+
+    const termAttendance = await tx
+      .select({ status: studentAttendance.status })
+      .from(studentAttendance)
+      .where(
+        and(
+          eq(studentAttendance.studentId, studentId),
+          eq(studentAttendance.termId, termId)
+        )
+      );
+
+    const presentDays = termAttendance.filter((a) => a.status === 'present').length;
+    const lateDays = termAttendance.filter((a) => a.status === 'late').length;
+    const absentDays = termAttendance.filter((a) => a.status === 'absent').length;
+
+    // Compute class position for this class & term
+    let rank: number | null = null;
+    let totalStudentsInClass: number | null = null;
+    if (targetClassId) {
+      const cohortRows = await tx
+        .select({
+          studentId: assessmentResults.studentId,
+          totalScore: assessmentResults.totalScore,
+          status: assessmentResults.status,
+          isApproved: assessmentResults.isApproved,
+        })
+        .from(assessmentResults)
+        .where(
+          and(
+            eq(assessmentResults.classId, targetClassId),
+            eq(assessmentResults.termId, termId)
+          )
+        );
+
+      const cohortMap = new Map<number, { sum: number; count: number }>();
+      for (const row of cohortRows) {
+        const isPub = row.status === 'published' || row.status === 'approved' || row.isApproved;
+        if (!includeDrafts && !isPub) continue;
+        const entry = cohortMap.get(row.studentId) ?? { sum: 0, count: 0 };
+        entry.sum += row.totalScore;
+        entry.count += 1;
+        cohortMap.set(row.studentId, entry);
+      }
+
+      const ranked = Array.from(cohortMap.entries())
+        .map(([sid, stats]) => ({
+          studentId: sid,
+          avg: stats.count > 0 ? stats.sum / stats.count : 0,
+        }))
+        .sort((a, b) => b.avg - a.avg);
+
+      totalStudentsInClass = ranked.length;
+      const myIdx = ranked.findIndex((item) => item.studentId === studentId);
+      if (myIdx >= 0) {
+        // Tie-aware competition ranking
+        const myAvg = ranked[myIdx].avg;
+        rank = ranked.findIndex((item) => Math.abs(item.avg - myAvg) < 0.0001) + 1;
+      }
+    }
+
+    const gradingRows = await tx
+      .select()
+      .from(gradingScales)
+      .orderBy(asc(gradingScales.displayOrder), desc(gradingScales.minScore));
+    const componentRows = await tx
+      .select()
+      .from(assessmentComponents)
+      .where(eq(assessmentComponents.isActive, true))
+      .orderBy(asc(assessmentComponents.displayOrder));
+
+    const totalScoreSum = selectedSubjects.reduce((sum, s) => sum + s.totalScore, 0);
+    const averageScore =
+      selectedSubjects.length > 0
+        ? Math.round((totalScoreSum / selectedSubjects.length) * 10) / 10
+        : 0;
+    const publishedCount = selectedSubjects.filter((s) => s.status === 'published').length;
+    const draftCount = selectedSubjects.length - publishedCount;
+    const principalRemark =
+      selectedSubjects.find((s) => s.principalRemark && s.principalRemark.trim())?.principalRemark?.trim() ??
+      null;
+
+    const fullStudentName = [studentRow.firstName, studentRow.middleName, studentRow.lastName]
+      .filter(Boolean)
+      .join(' ');
+
+    return {
+      studentId: studentRow.id,
+      termId: termRow.id,
+      studentName: fullStudentName,
+      studentCode: studentRow.studentCode,
+      gender: studentRow.gender,
+      profilePictureUrl: studentRow.profilePictureUrl,
+      className: classRow?.name ?? selectedSubjects[0].className,
+      arm: classRow?.arm ?? selectedSubjects[0].arm,
+      sessionName: termRow.sessionName,
+      termName: termRow.name,
+      classTeacherName: classTeacherRow
+        ? `${classTeacherRow.firstName} ${classTeacherRow.lastName}`
+        : null,
+      rank,
+      totalStudentsInClass,
+      principalRemark,
+      publishedCount,
+      draftCount,
+      isDraftPreview: draftCount > 0,
+      subjects: selectedSubjects,
+      totalScoreSum,
+      averageScore,
+      attendanceSummary: {
+        presentDays,
+        lateDays,
+        absentDays,
+        totalMarked: termAttendance.length,
+      },
+      assessmentComponents: componentRows,
+      gradingScales: gradingRows,
+    };
+  });
+}
+
+export async function savePrincipalReportRemarkByPrincipal(
+  actor: PortalDbUser,
+  studentId: number,
+  termId: number,
+  principalRemark: string
+) {
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    throw new PortalHttpError(400, 'Invalid student ID.');
+  }
+  if (!Number.isInteger(termId) || termId <= 0) {
+    throw new PortalHttpError(400, 'Invalid academic term ID.');
+  }
+
+  const trimmed = principalRemark.trim().slice(0, 500);
+  const remarkValue = trimmed.length > 0 ? trimmed : null;
+
+  await withRlsContext(actor.id, 'principal', async (tx) => {
+    const existing = await tx
+      .select({
+        id: assessmentResults.id,
+        principalRemark: assessmentResults.principalRemark,
+      })
+      .from(assessmentResults)
+      .where(
+        and(
+          eq(assessmentResults.studentId, studentId),
+          eq(assessmentResults.termId, termId)
+        )
+      );
+
+    if (existing.length === 0) {
+      throw new PortalHttpError(
+        404,
+        'No assessment results exist for this student in the selected term.'
+      );
+    }
+
+    const previousRemark = existing.find((r) => r.principalRemark)?.principalRemark ?? null;
+
+    await tx
+      .update(assessmentResults)
+      .set({
+        principalRemark: remarkValue,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(assessmentResults.studentId, studentId),
+          eq(assessmentResults.termId, termId)
+        )
+      );
+
+    await writeAuditLog(
+      tx,
+      actor.id,
+      'principal',
+      'PRINCIPAL_REPORT_REMARK_UPDATED',
+      'assessment_results',
+      `${studentId}:${termId}`,
+      remarkValue
+        ? `Updated Principal report card remark for student #${studentId} (term #${termId}).`
+        : `Cleared Principal report card remark for student #${studentId} (term #${termId}).`,
+      {
+        previousValues: { principalRemark: previousRemark },
+        updatedValues: { principalRemark: remarkValue },
+      }
+    );
+  });
+
+  return getStudentTermReportCardByPrincipal(actor, studentId, termId, true);
 }
 
 export async function listAssignmentsOversightByPrincipal(actor: PortalDbUser) {

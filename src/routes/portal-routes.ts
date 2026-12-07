@@ -90,6 +90,7 @@ import {
   getPrincipalOverview,
   getStudentDashboardData,
   getStudentDirectories,
+  getStudentTermReportCardByPrincipal,
   getTeacherClassAttendance,
   getTeacherClassStudents,
   getTeacherDashboardData,
@@ -107,6 +108,7 @@ import {
   registerStudentByPrincipal,
   registerTeacherByPrincipal,
   resetUserTempPasswordByPrincipal,
+  savePrincipalReportRemarkByPrincipal,
   setCurrentTermByPrincipal,
   updateAdmissionStatusByPrincipal,
   updateEnquiryStatusByPrincipal,
@@ -1385,6 +1387,52 @@ export function createPortalRouter(): Router {
       return handlePortalError(res, error, 'Unable to load result audit history.');
     }
   });
+
+  router.get(
+    '/principal/report-cards/:studentId/:termId',
+    ...principalGuard,
+    async (req: AuthRequest, res: Response) => {
+      const studentId = Number(req.params.studentId);
+      const termId = Number(req.params.termId);
+      const includeDrafts = req.query.includeDrafts !== 'false';
+      try {
+        const reportCard = await getStudentTermReportCardByPrincipal(
+          req.dbUser!,
+          studentId,
+          termId,
+          includeDrafts
+        );
+        return res.json({ reportCard });
+      } catch (error) {
+        return handlePortalError(res, error, 'Unable to load student terminal report card.');
+      }
+    }
+  );
+
+  router.put(
+    '/principal/report-cards/:studentId/:termId/remark',
+    ...principalGuard,
+    async (req: AuthRequest, res: Response) => {
+      const studentId = Number(req.params.studentId);
+      const termId = Number(req.params.termId);
+      const principalRemark =
+        typeof req.body?.principalRemark === 'string' ? req.body.principalRemark : '';
+      try {
+        const reportCard = await savePrincipalReportRemarkByPrincipal(
+          req.dbUser!,
+          studentId,
+          termId,
+          principalRemark
+        );
+        return res.json({
+          message: 'Principal report card remark saved.',
+          reportCard,
+        });
+      } catch (error) {
+        return handlePortalError(res, error, 'Unable to save Principal report card remark.');
+      }
+    }
+  );
 
   router.get('/principal/assignments', ...principalGuard, async (req: AuthRequest, res: Response) => {
     try {

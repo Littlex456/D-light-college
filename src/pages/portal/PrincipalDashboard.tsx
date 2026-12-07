@@ -45,6 +45,7 @@ import {
 } from './PrincipalPhase4Panels';
 import { PrincipalSubjectsPanel } from './PrincipalSubjectsPanel';
 import { PrincipalTimetablePanel } from './PrincipalTimetablePanel';
+import { PrincipalReportCardsPanel } from './PrincipalReportCardsPanel';
 
 interface IssuedCredential {
   portalId: string;
@@ -1965,6 +1966,16 @@ export function PrincipalDashboard() {
                 <PrincipalGradingConfigPanel
                   initialScales={overview.gradingScales || []}
                   initialComponents={overview.assessmentComponents || []}
+                  apiFetch={apiFetch}
+                  onSuccess={showSuccess}
+                  onError={showError}
+                  onReload={loadAllPrincipalData}
+                />
+
+                <PrincipalReportCardsPanel
+                  resultsList={resultsList}
+                  terms={overview.terms || []}
+                  classes={overview.classes || []}
                   apiFetch={apiFetch}
                   onSuccess={showSuccess}
                   onError={showError}

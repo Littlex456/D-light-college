@@ -1301,7 +1301,7 @@ export function StudentDashboard() {
                           icon={<Download className="w-3.5 h-3.5" />}
                           onClick={() =>
                             void runWithLock('report-pdf', async () => {
-                              generateReportCardPdf({
+                              await generateReportCardPdf({
                                 studentName: fullStudentName,
                                 studentCode: data.profile.studentCode,
                                 gender: data.profile.gender,
@@ -1310,6 +1310,10 @@ export function StudentDashboard() {
                                 arm: activeReportCard.arm,
                                 sessionName: activeReportCard.sessionName,
                                 termName: activeReportCard.termName,
+                                classTeacherName: data.currentClass?.classTeacherName ?? null,
+                                principalRemark:
+                                  activeReportCard.subjects.find((s: any) => s.principalRemark)
+                                    ?.principalRemark ?? null,
                                 subjects: activeReportCard.subjects,
                                 totalScoreSum: activeReportCard.totalScoreSum,
                                 averageScore: activeReportCard.averageScore,
