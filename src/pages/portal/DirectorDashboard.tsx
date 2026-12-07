@@ -2354,11 +2354,22 @@ export function DirectorDashboard() {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {contentSettings.pageImageSlots.map((slot: any) => (
-                  <div key={slot.slotKey} className="border border-[#E4DFD5] rounded-md p-3 space-y-1">
+                  <div key={slot.slotKey} className="border border-[#E4DFD5] rounded-md p-3 space-y-2">
                     <p className="font-semibold text-[#0F213E]">{slot.label}</p>
                     <p className="text-[11px] text-[#64748B]">
                       {slot.pageName} · {slot.hasCustomUpload ? 'Custom Upload Active' : 'Default Asset'}
                     </p>
+                    {slot.imageUrl ? (
+                      <img
+                        src={slot.imageUrl}
+                        alt={slot.altText || slot.label}
+                        className="w-full h-28 object-cover rounded-sm border border-[#E4DFD5]"
+                      />
+                    ) : (
+                      <div className="w-full h-28 rounded-sm border border-dashed border-[#CBD5E1] bg-[#FAF7F0] flex items-center justify-center text-[11px] text-[#64748B]">
+                        Built-in campus photograph active
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

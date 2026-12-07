@@ -13,6 +13,16 @@ function getSessionSecret(): string {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
     return process.env.SESSION_SECRET;
   }
+  const dbMaterial = process.env.DATABASE_URL || process.env.SQL_PASSWORD || '';
+  if (dbMaterial) {
+    if (!global._portalSessionSecret) {
+      global._portalSessionSecret = crypto
+        .createHmac('sha256', 'dlight-college-portal-session-key')
+        .update(dbMaterial)
+        .digest('hex');
+    }
+    return global._portalSessionSecret;
+  }
   if (!global._portalSessionSecret) {
     global._portalSessionSecret = crypto.randomBytes(32).toString('hex');
   }

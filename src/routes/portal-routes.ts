@@ -223,13 +223,24 @@ export function createPortalRouter(): Router {
 
     const identifier = cleanString(req.body?.identifier, 120);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const preferredRoles = Array.isArray(req.body?.preferredRoles)
+      ? req.body.preferredRoles.filter(
+          (r: unknown): r is 'director' | 'principal' | 'teacher' | 'student' =>
+            r === 'director' || r === 'principal' || r === 'teacher' || r === 'student'
+        )
+      : undefined;
 
     if (!identifier || !password) {
       return res.status(400).json({ error: 'Portal ID/email and password are required.' });
     }
 
     try {
-      const result = await authenticatePortalCredentials(identifier, password, clientIp);
+      const result = await authenticatePortalCredentials(
+        identifier,
+        password,
+        clientIp,
+        preferredRoles
+      );
       return res.json(result);
     } catch (error) {
       return handlePortalError(res, error, 'Unable to sign in right now.');
@@ -249,7 +260,16 @@ export function createPortalRouter(): Router {
     }
 
     try {
-      const decoded = await adminAuth.verifyIdToken(idToken);
+      let decoded;
+      try {
+        decoded = await adminAuth.verifyIdToken(idToken);
+      } catch (verifyErr) {
+        console.error('Firebase ID token verification failed:', verifyErr);
+        return res.status(401).json({
+          error:
+            'Google verification token expired or invalid. Please try again or sign in with your Principal ID (PR-PRINCIPAL) and password.',
+        });
+      }
       if (!decoded.email) {
         return res.status(400).json({ error: 'Google account email not available.' });
       }

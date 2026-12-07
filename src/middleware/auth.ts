@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { NextFunction, Request, Response } from 'express';
 import { db } from '../db/index.ts';
 import { users } from '../db/schema.ts';
@@ -118,7 +118,7 @@ export const requirePortalAuth = async (
         isActive: users.isActive,
       })
       .from(users)
-      .where(eq(users.email, emailLower))
+      .where(and(eq(users.email, emailLower), eq(users.role, 'principal')))
       .limit(1);
 
     const userRow = rows[0];

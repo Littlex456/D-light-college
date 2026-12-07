@@ -4,16 +4,40 @@ import { Pool } from 'pg';
 dotenv.config();
 
 async function applyRlsPolicies() {
-  const host = process.env.SQL_HOST;
-  const database = process.env.SQL_DB_NAME;
-  const user = process.env.SQL_ADMIN_USER || process.env.SQL_USER;
-  const password = process.env.SQL_ADMIN_PASSWORD || process.env.SQL_PASSWORD;
+  const databaseUrl = process.env.DATABASE_URL;
+  const useSsl =
+    process.env.SQL_SSL === 'true' ||
+    (typeof databaseUrl === 'string' && databaseUrl.includes('sslmode=require'));
 
-  if (!host || !database || !user || !password) {
-    throw new Error('SQL_HOST, SQL_DB_NAME, SQL_ADMIN_USER, and SQL_ADMIN_PASSWORD are required.');
+  let pool: Pool;
+  if (databaseUrl) {
+    pool = new Pool({
+      connectionString: databaseUrl,
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+      max: 2,
+    });
+  } else {
+    const host = process.env.SQL_HOST;
+    const database = process.env.SQL_DB_NAME;
+    const user = process.env.SQL_ADMIN_USER || process.env.SQL_USER;
+    const password = process.env.SQL_ADMIN_PASSWORD || process.env.SQL_PASSWORD;
+
+    if (!host || !database || !user || !password) {
+      throw new Error(
+        'DATABASE_URL or SQL_HOST, SQL_DB_NAME, SQL_ADMIN_USER, and SQL_ADMIN_PASSWORD are required.'
+      );
+    }
+
+    pool = new Pool({
+      host,
+      port: process.env.SQL_PORT ? Number(process.env.SQL_PORT) : undefined,
+      database,
+      user,
+      password,
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+      max: 2,
+    });
   }
-
-  const pool = new Pool({ host, database, user, password, max: 2 });
 
   const statements = [
     `CREATE OR REPLACE FUNCTION public.app_user_id()

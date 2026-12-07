@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -19,6 +19,11 @@ export function Navbar() {
   const [logoError, setLogoError] = useState(false);
   const { user } = useAuth();
   const { siteData } = useSiteData();
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [siteData.schoolInfo.logoUrl]);
+
   const logoUrl = !logoError ? siteData.schoolInfo.logoUrl : null;
 
   return (

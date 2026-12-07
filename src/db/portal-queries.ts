@@ -132,7 +132,8 @@ async function clearLoginAttempts(identifier: string, ipAddress: string) {
 export async function authenticatePortalCredentials(
   rawIdentifier: string,
   password: string,
-  ipAddress: string
+  ipAddress: string,
+  preferredRoles?: UserRole[]
 ) {
   await ensureSeeded();
   const normalized = rawIdentifier.trim().toUpperCase();
@@ -164,23 +165,62 @@ export async function authenticatePortalCredentials(
     .select()
     .from(users)
     .where(or(eq(users.portalId, normalized), eq(users.email, normalizedLower)))
-    .limit(1);
+    .limit(10);
 
-  const userRow = matchedUsers[0];
-  const validRole =
-    userRow?.role === 'director' ||
-    userRow?.role === 'principal' ||
-    userRow?.role === 'teacher' ||
-    userRow?.role === 'student'
-      ? (userRow.role as UserRole)
-      : null;
+  const normalizedPreferred = new Set(
+    (preferredRoles ?? []).filter(
+      (r): r is UserRole =>
+        r === 'director' || r === 'principal' || r === 'teacher' || r === 'student'
+    )
+  );
 
-  const passwordValid =
-    userRow && validRole && userRow.isActive && userRow.passwordHash
-      ? await verifyPassword(password, userRow.passwordHash)
-      : false;
+  // Order candidates: exact portalId match first, then preferred role match, then active accounts
+  const sortedCandidates = [...matchedUsers].sort((a, b) => {
+    const aPortalExact = a.portalId === normalized ? 0 : 1;
+    const bPortalExact = b.portalId === normalized ? 0 : 1;
+    if (aPortalExact !== bPortalExact) return aPortalExact - bPortalExact;
+
+    const aPref = normalizedPreferred.has(a.role as UserRole) ? 0 : 1;
+    const bPref = normalizedPreferred.has(b.role as UserRole) ? 0 : 1;
+    if (aPref !== bPref) return aPref - bPref;
+
+    const aActive = a.isActive ? 0 : 1;
+    const bActive = b.isActive ? 0 : 1;
+    return aActive - bActive;
+  });
+
+  let userRow: (typeof matchedUsers)[number] | undefined = sortedCandidates[0];
+  let validRole: UserRole | null = null;
+  let passwordValid = false;
+
+  for (const candidate of sortedCandidates) {
+    const candidateRole =
+      candidate.role === 'director' ||
+      candidate.role === 'principal' ||
+      candidate.role === 'teacher' ||
+      candidate.role === 'student'
+        ? (candidate.role as UserRole)
+        : null;
+    if (!candidateRole || !candidate.isActive || !candidate.passwordHash) {
+      continue;
+    }
+    const ok = await verifyPassword(password, candidate.passwordHash);
+    if (ok) {
+      userRow = candidate;
+      validRole = candidateRole;
+      passwordValid = true;
+      break;
+    }
+  }
 
   if (!passwordValid || !userRow || !validRole) {
+    const fallbackRole =
+      userRow?.role === 'director' ||
+      userRow?.role === 'principal' ||
+      userRow?.role === 'teacher' ||
+      userRow?.role === 'student'
+        ? (userRow.role as UserRole)
+        : null;
     const failureReason = !userRow
       ? 'Unknown Portal ID or email.'
       : !userRow.isActive
@@ -197,7 +237,7 @@ export async function authenticatePortalCredentials(
         await writeAuditLog(
           tx,
           null,
-          validRole ?? 'anonymous',
+          fallbackRole ?? 'anonymous',
           'PORTAL_LOGIN_FAILED',
           'auth',
           userRow?.portalId ?? lockKey.slice(0, 60),
@@ -266,6 +306,27 @@ export async function authenticatePrincipalGoogle(email: string, uid: string, di
 
   const userRow = rows[0];
   if (!userRow || !userRow.isActive) {
+    try {
+      await withRlsContext(null, 'system_auth', async (tx) => {
+        await writeAuditLog(
+          tx,
+          null,
+          'anonymous',
+          'PORTAL_LOGIN_FAILED',
+          'auth',
+          normalizedEmail.slice(0, 60),
+          `Unauthorized Google Principal login attempt for "${normalizedEmail.slice(0, 60)}".`,
+          {
+            status: 'failure',
+            failureReason: !userRow
+              ? 'Google account is not linked to an active Principal account.'
+              : 'Principal account is inactive.',
+          }
+        );
+      });
+    } catch {
+      // non-fatal if login audit write fails
+    }
     throw new PortalHttpError(
       403,
       'This Google account is not authorized for the Principal Portal.'
@@ -281,6 +342,25 @@ export async function authenticatePrincipalGoogle(email: string, uid: string, di
         updatedAt: new Date(),
       })
       .where(eq(users.id, userRow.id));
+  }
+
+  try {
+    await withRlsContext(userRow.id, 'principal', async (tx) => {
+      await writeAuditLog(
+        tx,
+        userRow.id,
+        'principal',
+        'PORTAL_LOGIN',
+        'auth',
+        userRow.portalId ?? String(userRow.id),
+        `${userRow.portalId ?? userRow.displayName ?? userRow.email} signed in via Google (principal).`,
+        {
+          status: 'success',
+        }
+      );
+    });
+  } catch {
+    // non-fatal if login audit write fails
   }
 
   const token = signPortalToken({
@@ -1875,6 +1955,7 @@ export async function listContentForPrincipal(actor: PortalDbUser) {
         imageUrl: galleryItems.imageUrl,
         displayOrder: galleryItems.displayOrder,
         isPublished: galleryItems.isPublished,
+        updatedAt: galleryItems.updatedAt,
       })
       .from(galleryItems)
       .orderBy(asc(galleryItems.displayOrder), asc(galleryItems.id));
@@ -1910,7 +1991,10 @@ export async function listContentForPrincipal(actor: PortalDbUser) {
           ? `/api/announcements/${a.id}/image?v=${new Date(a.updatedAt).getTime()}`
           : null,
       })),
-      gallery: allGallery.map((g) => ({ ...g, imageUrl: `/api/gallery/${g.id}/image` })),
+      gallery: allGallery.map((g) => ({
+        ...g,
+        imageUrl: `/api/gallery/${g.id}/image?v=${new Date(g.updatedAt).getTime()}`,
+      })),
       documents: allDocuments.map((d) => ({ ...d, hasPdf: Boolean(d.hasPdf) })),
       notifications: allNotifications,
     };

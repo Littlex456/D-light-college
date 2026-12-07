@@ -1,12 +1,16 @@
 import { ReactNode, createContext, useCallback, useContext, useState } from 'react';
 import { signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
-import { PortalUser } from '../types/school';
+import { PortalUser, UserRole } from '../types/school';
 
 interface AuthContextValue {
   token: string | null;
   user: PortalUser | null;
-  loginWithCredentials: (identifier: string, password: string) => Promise<PortalUser>;
+  loginWithCredentials: (
+    identifier: string,
+    password: string,
+    preferredRoles?: UserRole[]
+  ) => Promise<PortalUser>;
   loginPrincipalWithGoogle: () => Promise<PortalUser>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<PortalUser>;
   logout: () => Promise<void>;
@@ -79,12 +83,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const loginWithCredentials = useCallback(
-    async (identifier: string, password: string) => {
+    async (identifier: string, password: string, preferredRoles?: UserRole[]) => {
       assertOnline();
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, preferredRoles }),
       }).catch(() => {
         throw new Error('Cannot sign in while offline. Please connect to the internet.');
       });
@@ -101,7 +105,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginPrincipalWithGoogle = useCallback(async () => {
     assertOnline();
-    const credential = await signInWithPopup(auth, googleAuthProvider);
+    let credential;
+    try {
+      credential = await signInWithPopup(auth, googleAuthProvider);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code || '')
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        throw new Error(
+          'Google Sign-In is not yet authorized for this web address. Add this domain under Firebase Authentication > Settings > Authorized domains, or sign in below using Principal ID PR-PRINCIPAL and your password.'
+        );
+      }
+      if (code === 'auth/popup-blocked') {
+        throw new Error(
+          'Your browser blocked the Google sign-in pop-up. Allow pop-ups for this site or sign in below using Principal ID PR-PRINCIPAL and your password.'
+        );
+      }
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        throw new Error(
+          'Google sign-in window was closed before completing sign-in. Try again or use Principal ID PR-PRINCIPAL and your password below.'
+        );
+      }
+      if (code === 'auth/operation-not-supported-in-this-environment') {
+        throw new Error(
+          'Google pop-up sign-in is not supported in this embedded browser view. Open the app in a normal browser tab or sign in below using Principal ID PR-PRINCIPAL and your password.'
+        );
+      }
+      if (code === 'auth/network-request-failed') {
+        throw new Error(
+          'Network error reaching Google Sign-In. Check your internet connection or use Principal ID PR-PRINCIPAL and your password below.'
+        );
+      }
+      throw new Error(
+        'Google Sign-In could not be completed. You can sign in below using Principal ID PR-PRINCIPAL and your password.'
+      );
+    }
     const idToken = await credential.user.getIdToken();
 
     const response = await fetch('/api/auth/principal-google', {

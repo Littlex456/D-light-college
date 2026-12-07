@@ -35,7 +35,10 @@ export function LoginPage() {
     setErrorMessage('');
     await runWithLock('staff_login', async () => {
       try {
-        const signedIn = await loginWithCredentials(identifier.trim(), password);
+        const signedIn = await loginWithCredentials(identifier.trim(), password, [
+          'student',
+          'teacher',
+        ]);
         if (signedIn.mustChangePassword) {
           navigate('/change-password', { replace: true });
         } else {
@@ -64,8 +67,16 @@ export function LoginPage() {
     setErrorMessage('');
     await runWithLock('principal_creds', async () => {
       try {
-        await loginWithCredentials(principalIdentifier.trim(), principalPassword);
-        navigate('/portal', { replace: true });
+        const signedIn = await loginWithCredentials(
+          principalIdentifier.trim(),
+          principalPassword,
+          ['principal']
+        );
+        if (signedIn.mustChangePassword) {
+          navigate('/change-password', { replace: true });
+        } else {
+          navigate('/portal', { replace: true });
+        }
       } catch (error) {
         setErrorMessage(error instanceof Error ? error.message : 'Principal sign-in failed.');
       }
@@ -77,7 +88,11 @@ export function LoginPage() {
     setErrorMessage('');
     await runWithLock('director_creds', async () => {
       try {
-        const signedIn = await loginWithCredentials(directorIdentifier.trim(), directorPassword);
+        const signedIn = await loginWithCredentials(
+          directorIdentifier.trim(),
+          directorPassword,
+          ['director']
+        );
         if (signedIn.mustChangePassword) {
           navigate('/change-password', { replace: true });
         } else {

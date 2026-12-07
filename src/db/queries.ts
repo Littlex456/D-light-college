@@ -183,13 +183,13 @@ async function seedInitialPublicContent(): Promise<void> {
 
       // Provision initial Principal account cleanly (no hardcoded password)
       const existingPrincipal = await tx
-        .select({ id: users.id })
+        .select({ id: users.id, passwordHash: users.passwordHash })
         .from(users)
         .where(eq(users.role, 'principal'))
         .limit(1);
 
+      const envPassword = process.env.PRINCIPAL_INITIAL_PASSWORD;
       if (existingPrincipal.length === 0) {
-        const envPassword = process.env.PRINCIPAL_INITIAL_PASSWORD;
         const passwordHash =
           envPassword && envPassword.length >= 8 ? await hashPassword(envPassword) : null;
         await tx
@@ -205,17 +205,22 @@ async function seedInitialPublicContent(): Promise<void> {
             isActive: true,
           })
           .onConflictDoNothing();
+      } else if (!existingPrincipal[0].passwordHash && envPassword && envPassword.length >= 8) {
+        await tx
+          .update(users)
+          .set({ passwordHash: await hashPassword(envPassword), updatedAt: new Date() })
+          .where(eq(users.id, existingPrincipal[0].id));
       }
 
       // Provision initial Director oversight account cleanly (no hardcoded password)
       const existingDirector = await tx
-        .select({ id: users.id })
+        .select({ id: users.id, passwordHash: users.passwordHash })
         .from(users)
         .where(eq(users.role, 'director'))
         .limit(1);
 
+      const envDirectorPassword = process.env.DIRECTOR_INITIAL_PASSWORD;
       if (existingDirector.length === 0) {
-        const envDirectorPassword = process.env.DIRECTOR_INITIAL_PASSWORD;
         const passwordHash =
           envDirectorPassword && envDirectorPassword.length >= 8
             ? await hashPassword(envDirectorPassword)
@@ -238,6 +243,15 @@ async function seedInitialPublicContent(): Promise<void> {
             isActive: true,
           })
           .onConflictDoNothing();
+      } else if (
+        !existingDirector[0].passwordHash &&
+        envDirectorPassword &&
+        envDirectorPassword.length >= 8
+      ) {
+        await tx
+          .update(users)
+          .set({ passwordHash: await hashPassword(envDirectorPassword), updatedAt: new Date() })
+          .where(eq(users.id, existingDirector[0].id));
       }
 
       // Seed starter Academic Session & Terms
@@ -599,6 +613,7 @@ export async function getPublicSiteData(): Promise<PublicSiteData> {
           imageUrl: galleryItems.imageUrl,
           hasImageData: galleryItems.imageData,
           displayOrder: galleryItems.displayOrder,
+          updatedAt: galleryItems.updatedAt,
         })
         .from(galleryItems)
         .where(eq(galleryItems.isPublished, true))
@@ -703,7 +718,9 @@ export async function getPublicSiteData(): Promise<PublicSiteData> {
             title: row.title,
             caption: row.caption,
             category: row.category as Exclude<GalleryCategory, 'All'>,
-            imageUrl: row.hasImageData ? `/api/gallery/${row.id}/image` : row.imageUrl,
+            imageUrl: row.hasImageData
+              ? `/api/gallery/${row.id}/image?v=${new Date(row.updatedAt).getTime()}`
+              : row.imageUrl,
             displayOrder: row.displayOrder,
           }))
         : DEFAULT_GALLERY;
@@ -799,6 +816,8 @@ export async function createGalleryItemByPrincipal(data: {
   updatedByUid: string;
 }) {
   try {
+    const cleanBase64 = data.imageData.replace(/^data:[^;]+;base64,/i, '').trim();
+    const now = new Date();
     const [created] = await db
       .insert(galleryItems)
       .values({
@@ -806,12 +825,12 @@ export async function createGalleryItemByPrincipal(data: {
         caption: data.caption,
         category: data.category,
         imageUrl: '',
-        imageData: data.imageData,
+        imageData: cleanBase64,
         mimeType: data.mimeType,
         displayOrder: data.displayOrder,
         isPublished: true,
         updatedByUid: data.updatedByUid,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .returning({
         id: galleryItems.id,
@@ -827,7 +846,7 @@ export async function createGalleryItemByPrincipal(data: {
       .set({ imageUrl })
       .where(eq(galleryItems.id, created.id));
 
-    return { ...created, imageUrl };
+    return { ...created, imageUrl: `${imageUrl}?v=${now.getTime()}` };
   } catch (error) {
     console.error('Database query failed in createGalleryItemByPrincipal:', error);
     throw new Error('Unable to save gallery photograph.', { cause: error });
@@ -848,18 +867,25 @@ export async function updateGalleryItemByPrincipal(
   }
 ) {
   try {
+    const cleanBase64 =
+      data.imageData !== undefined
+        ? data.imageData.replace(/^data:[^;]+;base64,/i, '').trim()
+        : undefined;
+    const now = new Date();
     const [updated] = await db
       .update(galleryItems)
       .set({
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.caption !== undefined ? { caption: data.caption } : {}),
         ...(data.category !== undefined ? { category: data.category } : {}),
-        ...(data.imageData !== undefined ? { imageData: data.imageData, imageUrl: `/api/gallery/${id}/image` } : {}),
+        ...(cleanBase64 !== undefined
+          ? { imageData: cleanBase64, imageUrl: `/api/gallery/${id}/image` }
+          : {}),
         ...(data.mimeType !== undefined ? { mimeType: data.mimeType } : {}),
         ...(data.displayOrder !== undefined ? { displayOrder: data.displayOrder } : {}),
         ...(data.isPublished !== undefined ? { isPublished: data.isPublished } : {}),
         updatedByUid: data.updatedByUid,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .where(eq(galleryItems.id, id))
       .returning({

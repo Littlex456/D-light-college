@@ -1871,6 +1871,7 @@ export async function getContentAndSettingsForDirector(actor: PortalDbUser) {
           isPublished: announcements.isPublished,
           publishedAt: announcements.publishedAt,
           createdAt: announcements.createdAt,
+          updatedAt: announcements.updatedAt,
         })
         .from(announcements)
         .orderBy(desc(announcements.publishedAt), desc(announcements.id)),
@@ -1885,6 +1886,7 @@ export async function getContentAndSettingsForDirector(actor: PortalDbUser) {
           displayOrder: galleryItems.displayOrder,
           isPublished: galleryItems.isPublished,
           createdAt: galleryItems.createdAt,
+          updatedAt: galleryItems.updatedAt,
         })
         .from(galleryItems)
         .orderBy(asc(galleryItems.displayOrder), asc(galleryItems.id)),
@@ -1955,7 +1957,9 @@ export async function getContentAndSettingsForDirector(actor: PortalDbUser) {
         ...slot,
         hasCustomUpload: Boolean(override),
         altText: override?.altText ?? slot.defaultAlt,
-        imageUrl: override ? `/api/page-images/${slot.slotKey}` : null,
+        imageUrl: override
+          ? `/api/page-images/${slot.slotKey}?v=${new Date(override.updatedAt).getTime()}`
+          : null,
         updatedAt: override?.updatedAt ?? null,
       };
     });
@@ -1965,11 +1969,15 @@ export async function getContentAndSettingsForDirector(actor: PortalDbUser) {
     return {
       announcements: announcementRows.map((a) => ({
         ...a,
-        imageUrl: a.hasImage ? `/api/announcements/${a.id}/image` : null,
+        imageUrl: a.hasImage
+          ? `/api/announcements/${a.id}/image?v=${new Date(a.updatedAt).getTime()}`
+          : null,
       })),
       gallery: galleryRows.map((g) => ({
         ...g,
-        imageUrl: g.hasImageData ? `/api/gallery/${g.id}/image` : g.imageUrl,
+        imageUrl: g.hasImageData
+          ? `/api/gallery/${g.id}/image?v=${new Date(g.updatedAt).getTime()}`
+          : g.imageUrl,
       })),
       documents: documentRows,
       notifications: notificationRows,

@@ -71,6 +71,7 @@ function generateReferenceCode(): string {
 
 export function createApiApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '18mb' }));
   app.use('/api', preventDuplicateRequests());
 
@@ -79,6 +80,7 @@ export function createApiApp(): Express {
   });
 
   app.get('/api/public/site-data', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     try {
       const data = await getPublicSiteData();
       res.json(data);
@@ -95,7 +97,7 @@ export function createApiApp(): Express {
         return res.status(404).json({ error: 'School logo not configured.' });
       }
       res.setHeader('Content-Type', logo.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
       return res.send(logo.buffer);
     } catch (error) {
       console.error('Failed to serve school logo:', error);
@@ -115,7 +117,7 @@ export function createApiApp(): Express {
         return res.status(404).json({ error: 'Page image not found.' });
       }
       res.setHeader('Content-Type', image.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
       return res.send(image.buffer);
     } catch (error) {
       console.error('Failed to serve page image:', error);
@@ -134,7 +136,7 @@ export function createApiApp(): Express {
         return res.status(404).json({ error: 'Announcement image not found.' });
       }
       res.setHeader('Content-Type', image.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
       return res.send(image.buffer);
     } catch (error) {
       console.error('Failed to serve announcement image:', error);
@@ -154,7 +156,7 @@ export function createApiApp(): Express {
         return res.status(404).json({ error: 'Gallery image not found.' });
       }
       res.setHeader('Content-Type', image.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
       return res.send(image.buffer);
     } catch (error) {
       console.error('Failed to serve gallery image from database:', error);

@@ -9,7 +9,11 @@ declare global {
 
 export const createPool = () => {
   if (!global._postgresPool) {
-    const useSsl = process.env.SQL_SSL === 'true';
+    const useSsl =
+      process.env.SQL_SSL === 'true' ||
+      (Boolean(process.env.VERCEL) &&
+        Boolean(process.env.DATABASE_URL) &&
+        process.env.SQL_SSL !== 'false');
     const maxConnections = process.env.VERCEL ? 5 : 10;
 
     global._postgresPool = process.env.DATABASE_URL

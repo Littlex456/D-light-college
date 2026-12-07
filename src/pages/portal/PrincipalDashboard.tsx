@@ -279,7 +279,7 @@ export function PrincipalDashboard() {
         apiFetch<{ logs: any[] }>('/api/principal/results/audit'),
         apiFetch<{ assignments: any[] }>('/api/principal/assignments'),
         apiFetch<any>('/api/principal/content'),
-        fetch('/api/public/site-data').then((r) => r.json()),
+        fetch('/api/public/site-data', { cache: 'no-store' }).then((r) => r.json()),
       ]);
 
       setOverview(ov);

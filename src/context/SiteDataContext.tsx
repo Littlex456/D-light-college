@@ -23,7 +23,7 @@ export function SiteDataProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSiteData = useCallback(async () => {
     try {
-      const response = await fetch('/api/public/site-data');
+      const response = await fetch('/api/public/site-data', { cache: 'no-store' });
       if (!response.ok) {
         throw new Error('Could not load latest school updates.');
       }

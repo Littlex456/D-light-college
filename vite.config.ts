@@ -72,7 +72,7 @@ export default defineConfig(() => {
             },
             {
               urlPattern: ({url}) =>
-                /^\/api\/(auth|portal|principal|teacher|student|admin|push|admissions|enquiries)/.test(
+                /^\/api\/(auth|portal|director|principal|teacher|student|admin|push|admissions|enquiries)/.test(
                   url.pathname,
                 ),
               handler: 'NetworkOnly',
@@ -101,9 +101,10 @@ export default defineConfig(() => {
                 /^\/api\/(school\/logo|gallery\/\d+\/image|announcements\/\d+\/image|page-images\/[^/]+)$/.test(
                   url.pathname,
                 ),
-              handler: 'StaleWhileRevalidate',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'dlight-public-media',
+                networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
@@ -144,7 +145,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
