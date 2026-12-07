@@ -47,9 +47,14 @@ async function main() {
     await pool.end();
   }
 
+  const drizzleDatabaseUrl =
+    useSsl && !/sslmode=/i.test(migrationUrl)
+      ? `${migrationUrl}${migrationUrl.includes('?') ? '&' : '?'}sslmode=require`
+      : migrationUrl;
+
   const childEnv: NodeJS.ProcessEnv = {
     ...process.env,
-    DATABASE_URL: migrationUrl,
+    DATABASE_URL: drizzleDatabaseUrl,
     SQL_SSL: useSsl ? 'true' : 'false',
   };
 

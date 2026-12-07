@@ -548,6 +548,7 @@ async function seedInitialPublicContent(): Promise<void> {
       }
     });
   } catch (error) {
+    seedPromise = null;
     console.error('Database initial seeding skipped or failed:', error);
   }
 }
