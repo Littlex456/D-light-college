@@ -4,33 +4,65 @@ node_modules/
 .yarn/
 .npm/
 
-# Build & Runtime Outputs
+# Build, TypeScript, Drizzle & Hosting Outputs
 build/
 dist/
+dist-ssr/
 dev-dist/
 out/
 .vite/
+.vercel/
+.drizzle/
+drizzle/
 *.tsbuildinfo
 
-# Environment & Local Secrets (keep template .env.example tracked)
+# Environment Variables & Local Secrets (keep .env.example template only)
 .env
 .env.*
+*.env
+.envrc
 !.env.example
 
-# Private Keys, Certificates & Service Credentials
+# Gemini, AI Studio & AI Assistant Tooling / Caches
+.aistudio/
+.gemini/
+.gmp_cache/
+*gemini*.json
+*gemini*key*
+.claude/
+.codex/
+.cursor/
+.windsurf/
+
+# Firebase, Google Cloud & Private Keys / Credentials
+firebase-applet-config.json
+firebase_applet_config.xml
+.firebaserc
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
 *.pem
 *.key
+*.p8
 *.p12
 *.pfx
 *.crt
 *.cer
 *.keystore
 *.jks
+*.mobileprovision
+*.secret
 *service-account*.json
+*serviceAccount*.json
 *firebase-adminsdk*.json
 *credentials*.json
+*secret*.json
 *secrets*.json
+*apikey*.json
+*api-key*.json
+*api_key*.json
 secrets/
+.secrets/
 private/
 
 # Database Files, Dumps & Local Backups
@@ -62,11 +94,7 @@ pnpm-debug.log*
 coverage/
 .nyc_output/
 
-# Internal Workspace, Hosting CLI, Editor & OS Metadata
-.aistudio/
-.vercel/
-.firebase/
-firebase-debug.log*
+# Editor & OS Metadata
 .vscode/
 .idea/
 *.swp

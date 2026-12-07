@@ -1,8 +1,34 @@
 import crypto from 'node:crypto';
-import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import fs from 'node:fs';
+import path from 'node:path';
 
 const FIREBASE_CERT_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedLocalProjectId: string | null = null;
+function resolveFirebaseProjectId(): string {
+  const fromEnv =
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
+    '';
+  if (fromEnv) return fromEnv;
+  if (cachedLocalProjectId !== null) return cachedLocalProjectId;
+
+  try {
+    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { projectId?: unknown };
+      if (typeof parsed?.projectId === 'string' && parsed.projectId.trim()) {
+        cachedLocalProjectId = parsed.projectId.trim();
+        return cachedLocalProjectId;
+      }
+    }
+  } catch {
+    // Ignore missing/unreadable local config
+  }
+  cachedLocalProjectId = '';
+  return '';
+}
 
 export interface DecodedFirebaseIdToken {
   uid: string;
@@ -119,11 +145,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<DecodedFir
     throw new Error('Firebase ID token missing key ID (kid).');
   }
 
-  const projectId =
-    (typeof firebaseConfig?.projectId === 'string' && firebaseConfig.projectId.trim()) ||
-    process.env.FIREBASE_PROJECT_ID?.trim() ||
-    process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
-    '';
+  const projectId = resolveFirebaseProjectId();
 
   if (!projectId) {
     throw new Error('Firebase projectId is not configured.');

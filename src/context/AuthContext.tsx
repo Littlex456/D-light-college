@@ -105,6 +105,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginPrincipalWithGoogle = useCallback(async () => {
     assertOnline();
+    if (!auth || !googleAuthProvider) {
+      throw new Error(
+        'Google Sign-In is not configured on this deployment. Sign in using your Principal ID (PR-PRINCIPAL) and password.'
+      );
+    }
     let credential;
     try {
       credential = await signInWithPopup(auth, googleAuthProvider);
@@ -153,7 +158,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      await signOut(auth).catch(() => {});
+      if (auth) {
+        await signOut(auth).catch(() => {});
+      }
       throw new Error(payload?.error || 'Principal verification failed.');
     }
     setToken(payload.token);
@@ -195,7 +202,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
     }
-    await signOut(auth).catch(() => {});
+    if (auth) {
+      await signOut(auth).catch(() => {});
+    }
     setToken(null);
     setUser(null);
   }, [token]);
