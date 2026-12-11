@@ -4,8 +4,22 @@ import { useSiteData } from '../context/SiteDataContext';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export function Footer() {
-  const { siteData } = useSiteData();
+  const { siteData, isLoading } = useSiteData();
   const { schoolInfo } = siteData;
+
+  if (isLoading) {
+    return (
+      <footer className="bg-[#0F213E] text-[#FAF7F0] border-t border-[#1D355C] safe-area-bottom">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="h-5 w-40 rounded bg-white/10 animate-pulse" />
+            <div className="h-3.5 w-64 rounded bg-white/10 animate-pulse" />
+          </div>
+          <div className="h-4 w-48 rounded bg-white/10 animate-pulse" />
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="bg-[#0F213E] text-[#FAF7F0] border-t border-[#1D355C] safe-area-bottom">

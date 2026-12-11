@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import express, { Express, Request, Response } from 'express';
 import { eq } from 'drizzle-orm';
-import { DEFAULT_PUBLIC_SITE_DATA } from './data/defaultContent.ts';
 import { db } from './db/index.ts';
 import {
   getAnnouncementImagePublic,
@@ -80,13 +79,17 @@ export function createApiApp(): Express {
   });
 
   app.get('/api/public/site-data', async (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
     try {
       const data = await getPublicSiteData();
       res.json(data);
     } catch (error) {
-      console.error('Error serving /api/public/site-data, returning structured fallback:', error);
-      res.json(DEFAULT_PUBLIC_SITE_DATA);
+      console.error('Error serving /api/public/site-data:', error);
+      res.status(503).json({ error: 'School directory temporarily unavailable.' });
     }
   });
 

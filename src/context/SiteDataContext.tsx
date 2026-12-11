@@ -22,8 +22,13 @@ export function SiteDataProvider({ children }: { children: React.ReactNode }) {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const refreshSiteData = useCallback(async () => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch('/api/public/site-data', { cache: 'no-store' });
+      const response = await fetch('/api/public/site-data', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       if (!response.ok) {
         throw new Error('Could not load latest school updates.');
       }
@@ -36,6 +41,7 @@ export function SiteDataProvider({ children }: { children: React.ReactNode }) {
       console.error('Error loading site data:', err);
       setLoadError('Showing standard school directory information.');
     } finally {
+      window.clearTimeout(timeoutId);
       setIsLoading(false);
     }
   }, []);

@@ -18,7 +18,7 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const { user } = useAuth();
-  const { siteData } = useSiteData();
+  const { siteData, isLoading } = useSiteData();
 
   useEffect(() => {
     setLogoError(false);
@@ -35,7 +35,12 @@ export function Navbar() {
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 text-[#0F213E] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#B58D3D] rounded-sm"
         >
-          {logoUrl ? (
+          {isLoading ? (
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 rounded-sm bg-[#EFEAE0] animate-pulse shrink-0"
+            />
+          ) : logoUrl ? (
             <img
               src={logoUrl}
               alt={`${siteData.schoolInfo.schoolName} crest`}

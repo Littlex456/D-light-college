@@ -4,21 +4,23 @@ import { X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 
 export function AnnouncementBanner() {
-  const { siteData } = useSiteData();
+  const { siteData, isLoading } = useSiteData();
   const location = useLocation();
   const [barDismissed, setBarDismissed] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   const bannerNotice =
-    siteData.announcements.find((item) => item.isBanner) ||
-    siteData.announcements.find((item) => item.priority === 'urgent') ||
-    null;
+    !isLoading
+      ? siteData.announcements.find((item) => item.isBanner) ||
+        siteData.announcements.find((item) => item.priority === 'urgent') ||
+        null
+      : null;
 
   const storageKey = bannerNotice ? `dlc_popup_dismissed_${bannerNotice.id}` : '';
   const isPublicPage = !location.pathname.startsWith('/portal') && location.pathname !== '/login';
 
   useEffect(() => {
-    if (!bannerNotice || !bannerNotice.isBanner || !isPublicPage) {
+    if (isLoading || !bannerNotice || !bannerNotice.isBanner || !isPublicPage) {
       setModalOpen(false);
       return;
     }
@@ -30,7 +32,7 @@ export function AnnouncementBanner() {
     } catch {
       // sessionStorage unavailable
     }
-  }, [bannerNotice, isPublicPage, storageKey]);
+  }, [isLoading, bannerNotice, isPublicPage, storageKey]);
 
   function closePopupModal() {
     setModalOpen(false);
@@ -43,7 +45,7 @@ export function AnnouncementBanner() {
     }
   }
 
-  if (!bannerNotice || barDismissed) {
+  if (isLoading || !bannerNotice || barDismissed) {
     return null;
   }
 

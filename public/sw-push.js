@@ -1,5 +1,22 @@
 /* Push notification & offline safety handler loaded by the generated Workbox Service Worker */
 
+self.addEventListener('activate', function (event) {
+  var legacyCaches = ['dlight-public-site-data', 'dlight-public-media'];
+  event.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(
+        keys
+          .filter(function (key) {
+            return legacyCaches.indexOf(key) !== -1;
+          })
+          .map(function (key) {
+            return caches.delete(key);
+          })
+      );
+    })
+  );
+});
+
 self.addEventListener('push', function (event) {
   if (!event.data) return;
 

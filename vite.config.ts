@@ -83,8 +83,8 @@ export default defineConfig(() => {
                 request.method === 'GET' && url.pathname === '/api/public/site-data',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'dlight-public-site-data',
-                networkTimeoutSeconds: 4,
+                cacheName: 'dlight-public-site-data-v2',
+                networkTimeoutSeconds: 12,
                 expiration: {
                   maxEntries: 5,
                   maxAgeSeconds: 60 * 60 * 24,
@@ -103,8 +103,8 @@ export default defineConfig(() => {
                 ),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'dlight-public-media',
-                networkTimeoutSeconds: 4,
+                cacheName: 'dlight-public-media-v2',
+                networkTimeoutSeconds: 12,
                 expiration: {
                   maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
